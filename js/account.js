@@ -1,5 +1,5 @@
 // US06: customer sign up, log in and saved details
-import { getStore, cleanName, validateCustomer } from "./store.js";
+import { getStore, cleanName, validateCustomer, rm } from "./store.js";
 import { $, esc, timeLabel, demoBanner, registerSW, setCart, toast } from "./ui.js";
 
 demoBanner();
@@ -31,7 +31,9 @@ function renderMyRes(list) {
     return `
     <div class="res-card" data-id="${esc(r.id)}">
       <div class="res-top"><span class="pill ${cls}">${label}</span><span class="res-time">${esc(timeLabel(r.createdAt))}</span></div>
+      <span class="order-type ${r.type === "delivery" ? "is-delivery" : ""}">${r.type === "delivery" ? `Delivery to ${esc(r.address || "")}` : "Pick up at the cafe"}</span>
       <ul class="res-items">${r.items.map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
+      ${typeof r.total === "number" ? `<span class="res-total">Total ${rm(r.total)}${r.fee ? ` (incl. ${rm(r.fee)} delivery)` : ""}</span>` : ""}
       ${r.status === "pending" ? `<button class="mini-btn mini-no" data-act="cancel">Cancel reservation</button>` : ""}
     </div>`;
   }).join("");

@@ -38,9 +38,38 @@ export function validateCustomer({ name, phone, email, password }) {
   return null;
 }
 // Food photo and description (added by staff)
-export function validateItemDetails({ photo, desc }) {
+export function validateItemDetails({ photo, desc, price }) {
   if (String(desc || "").length > 300) return "Description is too long (max 300 characters).";
   if (photo && photo.length > 300000) return "Photo is too big. Please choose another one.";
+  return validatePrice(price);
+}
+
+// Sprint 2: menu categories (owner feedback 19 Nov). Daily food changes every day, desserts stay on the menu.
+export const CATEGORIES = { daily: "Daily food", dessert: "Desserts" };
+export const ALWAYS = "always"; // onMenuDate of a dessert that stays on the menu every day
+export function catOf(it) { return it && it.category === "dessert" ? "dessert" : "daily"; }
+export function menuDateFor(category) { return category === "dessert" ? ALWAYS : todayKey(); }
+
+// Sprint 2 (US08): price in RM, set by staff. Empty means "not set yet".
+export function validatePrice(price) {
+  if (price === "" || price === null || price === undefined) return null;
+  const n = Number(price);
+  if (!Number.isFinite(n) || n < 0) return "Price must be a number, like 6.50.";
+  if (n > 999) return "Price is too large.";
+  if (Math.round(n * 100) !== Number((n * 100).toFixed(6))) return "Price can only have 2 decimals, like 6.50.";
+  return null;
+}
+export function toPrice(price) { return price === "" || price === null || price === undefined ? null : Math.round(Number(price) * 100) / 100; }
+export function rm(n) { return "RM" + Number(n).toFixed(2); }
+
+// Sprint 2 (US07/US08): pick-up or delivery. Delivery needs where to send it.
+export function validateOrder({ type, address }) {
+  if (!["pickup", "delivery"].includes(type)) return "Please choose pick-up or delivery.";
+  if (type === "delivery") {
+    const a = cleanName(address);
+    if (!a) return "Please enter where to deliver (college, block and room).";
+    if (a.length > 120) return "Address is too long.";
+  }
   return null;
 }
 export const RES_STATES = ["pending", "accepted", "rejected", "collected", "notcollected", "cancelled"];
@@ -63,10 +92,11 @@ function demoStore() {
     const seed = {
       status: { state: "open", backAt: "", updatedAt: now },
       items: {
-        a1: { name: "Nasi Ayam Buttermilk", stock: 15, onMenuDate: t, updatedAt: now },
-        a2: { name: "Popia Big Mac", stock: 8, onMenuDate: t, updatedAt: now },
-        a3: { name: "Roti Sardin", stock: 0, onMenuDate: t, updatedAt: now },
-        a4: { name: "Maggi Goreng", stock: 12, onMenuDate: "", updatedAt: now }
+        a1: { name: "Nasi Ayam Buttermilk", stock: 15, onMenuDate: t, category: "daily", price: 8, updatedAt: now },
+        a2: { name: "Popia Big Mac", stock: 8, onMenuDate: t, category: "daily", price: 3.5, updatedAt: now },
+        a3: { name: "Roti Sardin", stock: 0, onMenuDate: t, category: "daily", updatedAt: now },
+        a4: { name: "Maggi Goreng", stock: 12, onMenuDate: "", category: "daily", updatedAt: now },
+        a5: { name: "Puding Roti", stock: 10, onMenuDate: "always", category: "dessert", price: 4, updatedAt: now }
       }
     };
     save(seed, false);
@@ -96,24 +126,25 @@ function demoStore() {
     onTodayItems(cb) {
       return sub(() => {
         const d = load(); const t = todayKey();
-        cb(Object.entries(d.items).filter(([, v]) => v.onMenuDate === t).map(([id, v]) => ({ id, ...v })));
+        cb(Object.entries(d.items).filter(([, v]) => v.onMenuDate === t || v.onMenuDate === ALWAYS).map(([id, v]) => ({ id, ...v })));
       });
     },
     onAllItems(cb) { return sub(() => cb(Object.entries(load().items).map(([id, v]) => ({ id, ...v })))); },
     async setStatus(state, backAt) {
       const d = load(); d.status = { state, backAt: state === "prayer" ? (backAt || "") : "", updatedAt: Date.now() }; save(d);
     },
-    async addItem(name, stock) {
-      const d = load(); const t = todayKey();
+    async addItem(name, stock, category = "daily", price = null) {
+      const d = load();
       const existing = Object.entries(d.items).find(([, v]) => v.name.toLowerCase() === name.toLowerCase());
       const id = existing ? existing[0] : "i" + Date.now().toString(36);
-      d.items[id] = { name, stock: Number(stock), onMenuDate: t, updatedAt: Date.now() }; save(d);
+      const old = existing ? existing[1] : {};
+      d.items[id] = { ...old, name, stock: Number(stock), category, onMenuDate: menuDateFor(category), ...(price === null ? {} : { price }), updatedAt: Date.now() }; save(d);
     },
     async setStock(id, stock) {
       const d = load(); if (!d.items[id]) return;
-      d.items[id] = { ...d.items[id], stock: Number(stock), onMenuDate: todayKey(), updatedAt: Date.now() }; save(d);
+      d.items[id] = { ...d.items[id], stock: Number(stock), onMenuDate: menuDateFor(catOf(d.items[id])), updatedAt: Date.now() }; save(d);
     },
-    async putOnToday(id) { const d = load(); if (d.items[id]) { d.items[id].onMenuDate = todayKey(); d.items[id].updatedAt = Date.now(); save(d); } },
+    async putOnToday(id) { const d = load(); if (d.items[id]) { d.items[id].onMenuDate = menuDateFor(catOf(d.items[id])); d.items[id].updatedAt = Date.now(); save(d); } },
     async removeFromToday(id) { const d = load(); if (d.items[id]) { d.items[id].onMenuDate = ""; d.items[id].updatedAt = Date.now(); save(d); } },
     onAuth(cb) { authSubs.add(cb); cb(currentUser()); return () => authSubs.delete(cb); },
     async login(email, password) {
@@ -152,15 +183,19 @@ function demoStore() {
     },
     async deleteRiderRequest(id) { const d = load(); if (d.riders) { delete d.riders[id]; save(d); } },
     // Food photo and description
-    async setItemDetails(id, { photo, desc }) {
-      const d = load(); if (!d.items[id]) return;
-      d.items[id] = { ...d.items[id], photo: photo || "", desc: desc || "", updatedAt: Date.now() }; save(d);
+    async setItemDetails(id, { photo, desc, price, category }) {
+      const d = load(); const it = d.items[id]; if (!it) return;
+      const onMenu = it.onMenuDate === todayKey() || it.onMenuDate === ALWAYS;
+      const next = { ...it, photo: photo || "", desc: desc || "", category: category || catOf(it), updatedAt: Date.now() };
+      if (price === null) delete next.price; else next.price = price;
+      if (onMenu) next.onMenuDate = menuDateFor(next.category);
+      d.items[id] = next; save(d);
     },
     // Reservations: the customer reserves food from the cart, staff accept it (stock goes down)
-    async createReservation({ uid, name, phone, items }) {
+    async createReservation({ uid, name, phone, items, type = "pickup", address = "", fee = 0, total = 0 }) {
       const d = load(); d.reservations = d.reservations || {};
       const id = "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      d.reservations[id] = { uid, name, phone, items, count: items.reduce((a, i) => a + i.qty, 0), status: "pending", createdAt: Date.now() };
+      d.reservations[id] = { uid, name, phone, items, count: items.reduce((a, i) => a + i.qty, 0), type, address, fee, total, status: "pending", createdAt: Date.now() };
       save(d); return id;
     },
     onMyReservations(uid, cb) { return sub(() => cb(Object.entries(load().reservations || {}).filter(([, v]) => v.uid === uid).map(([id, v]) => ({ id, ...v })))); },
@@ -213,29 +248,33 @@ async function firebaseStore() {
   return {
     onStatus(cb) { return F.onSnapshot(statusRef, (s) => cb(s.exists() ? { ...s.data(), updatedAt: ms(s.data().updatedAt) } : null), () => cb(null)); },
     onTodayItems(cb) {
-      const q = F.query(itemsCol, F.where("onMenuDate", "==", todayKey()));
+      const q = F.query(itemsCol, F.where("onMenuDate", "in", [todayKey(), ALWAYS]));
       return F.onSnapshot(q, (snap) => cb(snap.docs.map(mapDoc)), () => cb([]));
     },
     onAllItems(cb) { return F.onSnapshot(itemsCol, (snap) => cb(snap.docs.map(mapDoc)), () => cb([])); },
     async setStatus(state, backAt) {
       await F.setDoc(statusRef, { state, backAt: state === "prayer" ? (backAt || "") : "", updatedAt: F.serverTimestamp() });
     },
-    async addItem(name, stock) {
+    async addItem(name, stock, category = "daily", price = null) {
       const snap = await F.getDocs(F.query(itemsCol, F.where("nameLower", "==", name.toLowerCase())));
-      const data = { name, nameLower: name.toLowerCase(), stock: Number(stock), onMenuDate: todayKey(), updatedAt: F.serverTimestamp() };
+      const data = { name, nameLower: name.toLowerCase(), stock: Number(stock), category, onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() };
+      if (price !== null) data.price = price;
       if (!snap.empty) await F.updateDoc(snap.docs[0].ref, data); else await F.addDoc(itemsCol, data);
     },
-    async setStock(id, stock) { await F.updateDoc(F.doc(db, "items", id), { stock: Number(stock), onMenuDate: todayKey(), updatedAt: F.serverTimestamp() }); },
-    async putOnToday(id) { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: todayKey(), updatedAt: F.serverTimestamp() }); },
+    // category: the item's category, so a dessert stays on the menu every day
+    async setStock(id, stock, category = "daily") { await F.updateDoc(F.doc(db, "items", id), { stock: Number(stock), onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() }); },
+    async putOnToday(id, category = "daily") { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() }); },
     async removeFromToday(id) { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: "", updatedAt: F.serverTimestamp() }); },
     // Food photo and description (public, students see them)
-    async setItemDetails(id, { photo, desc }) {
-      await F.updateDoc(F.doc(db, "items", id), { photo: photo || "", desc: desc || "", updatedAt: F.serverTimestamp() });
+    async setItemDetails(id, { photo, desc, price, category, onMenu }) {
+      const data = { photo: photo || "", desc: desc || "", price: price === null ? F.deleteField() : price, updatedAt: F.serverTimestamp() };
+      if (category) { data.category = category; if (onMenu) data.onMenuDate = menuDateFor(category); }
+      await F.updateDoc(F.doc(db, "items", id), data);
     },
     // Reservations: the customer reserves from the cart; staff accept it and the stock goes down
-    async createReservation({ uid, name, phone, items }) {
+    async createReservation({ uid, name, phone, items, type = "pickup", address = "", fee = 0, total = 0 }) {
       const ref = await F.addDoc(F.collection(db, "reservations"), {
-        uid, name, phone, items, count: items.reduce((a, i) => a + i.qty, 0), status: "pending", createdAt: F.serverTimestamp()
+        uid, name, phone, items, count: items.reduce((a, i) => a + i.qty, 0), type, address, fee, total, status: "pending", createdAt: F.serverTimestamp()
       });
       return ref.id;
     },

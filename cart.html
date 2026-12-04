@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FAF6EE">
+  <meta name="theme-color" content="#2B3897">
   <title>My cart · Andik's Channel</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -17,7 +17,7 @@
     <div class="header-inner">
       <div>
         <h1>My Cart</h1>
-        <p class="sub">Reserve now, pick up at Andik Cafe</p>
+        <p class="sub">Pick up at the cafe or get it delivered</p>
       </div>
       <div class="header-actions">
         <a href="index.html" class="ghost-btn">‹ Menu</a>
@@ -39,6 +39,16 @@
       <div id="cart-list" class="staff-list"></div>
       <p class="form-error" id="cart-error" role="alert" hidden></p>
       <div id="cart-foot">
+        <p class="mini-label order-label">How do you want it?</p>
+        <div class="order-pick" role="radiogroup" aria-label="Pick-up or delivery">
+          <button type="button" class="order-btn active" data-type="pickup" role="radio" aria-checked="true"><b>Pick up</b><span>Free</span></button>
+          <button type="button" class="order-btn" data-type="delivery" role="radio" aria-checked="false"><b>Delivery</b><span id="fee-label"></span></button>
+        </div>
+        <div id="address-wrap" hidden>
+          <label for="address" class="mini-label">Deliver to (college, block and room)</label>
+          <input id="address" type="text" maxlength="120" placeholder="e.g. Kolej 9, Block A, Room 203" autocomplete="street-address">
+        </div>
+        <div class="totals" id="totals"></div>
         <p class="pickup-note" id="pickup-note"></p>
         <button class="btn btn-primary" id="reserve-btn" type="button">Reserve</button>
       </div>

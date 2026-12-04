@@ -21,6 +21,7 @@ service cloud.firestore {
     }
 
     // Students can read food and stock; only staff can change it (US01, US05)
+    // Sprint 2: optional category (desserts stay on the menu) and price in RM
     match /items/{id} {
       allow read: if true;
       allow create, update: if isStaff()
@@ -29,7 +30,9 @@ service cloud.firestore {
         && request.resource.data.stock is int
         && request.resource.data.stock >= 0
         && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() <= 300000))
-        && (!('desc' in request.resource.data) || (request.resource.data.desc is string && request.resource.data.desc.size() <= 300));
+        && (!('desc' in request.resource.data) || (request.resource.data.desc is string && request.resource.data.desc.size() <= 300))
+        && (!('category' in request.resource.data) || request.resource.data.category in ['daily', 'dessert'])
+        && (!('price' in request.resource.data) || (request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 999));
       allow delete: if isStaff();
     }
 
@@ -46,11 +49,19 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email;
     }
 
-    // Reservations: a logged-in customer reserves food for pick-up.
+    // Reservations: a logged-in customer reserves food for pick-up or delivery.
+    // Sprint 2 (US07/US08): pick-up is free, delivery has the RM2 fee and needs an address.
     // Only the customer and staff can see it. Staff accept or reject; the customer can cancel while it is waiting.
     match /reservations/{id} {
       allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'phone', 'items', 'count', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'phone', 'items', 'count', 'status', 'createdAt', 'type', 'address', 'fee', 'total'])
+        && (!('type' in request.resource.data) || request.resource.data.type in ['pickup', 'delivery'])
+        && (!('type' in request.resource.data) || request.resource.data.type == 'pickup'
+            || (request.resource.data.address is string && request.resource.data.address.size() > 0 && request.resource.data.address.size() <= 120))
+        && (!('fee' in request.resource.data)
+            || (request.resource.data.get('type', 'pickup') == 'delivery' && request.resource.data.fee == 2)
+            || (request.resource.data.get('type', 'pickup') != 'delivery' && request.resource.data.fee == 0))
+        && (!('total' in request.resource.data) || (request.resource.data.total is number && request.resource.data.total >= 0 && request.resource.data.total <= 9999))
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time

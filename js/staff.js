@@ -1,10 +1,10 @@
 // US01 (update food + stock) and US03 (set cafe status). US05: page needs login.
-import { getStore, cleanName, validateStock, todayKey, validateItemDetails } from "./store.js";
+import { getStore, cleanName, validateStock, todayKey, validateItemDetails, validatePrice, toPrice, rm, catOf, CATEGORIES, ALWAYS } from "./store.js";
 import { $, esc, timeLabel, toast, demoBanner, registerSW, foodPic, shrinkImage } from "./ui.js";
 
 registerSW();
 
-let store, selected = "open", allItems = [], todayItems = [];
+let store, selected = "open", allItems = [], todayItems = [], addCat = "daily";
 
 function selectState(state) {
   selected = state;
@@ -28,7 +28,7 @@ function renderStatus(s) {
 
 function renderToday(items) {
   todayItems = items;
-  items.sort((a, b) => a.name.localeCompare(b.name));
+  items.sort((a, b) => catOf(a).localeCompare(catOf(b)) || a.name.localeCompare(b.name));
   $("#count").textContent = items.length ? `${items.length} item${items.length > 1 ? "s" : ""}` : "";
   const list = $("#staff-list");
   if (!items.length) {
@@ -41,7 +41,9 @@ function renderToday(items) {
       <div class="stock-name">
         <span>${esc(it.name)}</span>
         ${it.stock <= 0 ? `<span class="pill pill-out">Sold out</span>` : ""}
-        <button class="link-btn" data-act="edit">${it.photo || it.desc ? "Edit photo / description" : "+ Add photo / description"}</button>
+        <span class="pill ${catOf(it) === "dessert" ? "pill-dessert" : "pill-daily"}">${CATEGORIES[catOf(it)]}</span>
+        <span class="price-tag ${typeof it.price === "number" ? "" : "no-price"}">${typeof it.price === "number" ? rm(it.price) : "No price"}</span>
+        <button class="link-btn" data-act="edit">Edit price, category, photo, description</button>
       </div>
       <div class="stepper">
         <button class="step" data-act="dec" aria-label="Decrease stock of ${esc(it.name)}">−</button>
@@ -54,7 +56,7 @@ function renderToday(items) {
 
 function renderPrevious() {
   const t = todayKey();
-  const prev = allItems.filter((i) => i.onMenuDate !== t).sort((a, b) => a.name.localeCompare(b.name));
+  const prev = allItems.filter((i) => i.onMenuDate !== t && i.onMenuDate !== ALWAYS).sort((a, b) => a.name.localeCompare(b.name));
   $("#previous-wrap").hidden = !prev.length;
   $("#previous").innerHTML = prev.map((i) => `<button class="chip" data-id="${i.id}">+ ${esc(i.name)}</button>`).join("");
 }
@@ -88,10 +90,16 @@ function renderRiders(list) {
 }
 
 // Food photo and description editor
-let editId = null, editPhoto = "";
+let editId = null, editPhoto = "", editCat = "daily";
+function setEditCat(c) {
+  editCat = c;
+  document.querySelectorAll("#ed-cat .cat-btn").forEach((b) => { const on = b.dataset.cat === c; b.classList.toggle("active", on); b.setAttribute("aria-checked", on); });
+}
 function openEditor(id) {
   const it = allItems.find((i) => i.id === id) || todayItems.find((i) => i.id === id); if (!it) return;
   editId = id; editPhoto = it.photo || "";
+  setEditCat(catOf(it));
+  $("#ed-price").value = typeof it.price === "number" ? it.price.toFixed(2) : "";
   $("#ed-title").textContent = it.name;
   $("#ed-desc").value = it.desc || ""; $("#ed-count").textContent = `${($("#ed-desc").value).length} / 300`;
   $("#ed-error").hidden = true;
@@ -128,7 +136,9 @@ function renderReservations(list) {
     <div class="res-row ${r.status}" data-id="${esc(r.id)}">
       <div class="res-top"><span class="rider-name">${esc(r.name)}</span><span class="pill ${cls}">${label}</span></div>
       <span class="rider-meta">${esc(r.phone)} · ${esc(timeLabel(r.createdAt))}</span>
-      <ul class="res-items">${(r.items || []).map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
+      <span class="order-type ${r.type === "delivery" ? "is-delivery" : ""}">${r.type === "delivery" ? `Delivery to ${esc(r.address || "")}` : "Pick up at the cafe"}</span>
+      <ul class="res-items">${(r.items || []).map((i) => `<li>${i.qty} × ${esc(i.name)}${typeof i.price === "number" ? ` <span class="muted-price">${rm(i.price * i.qty)}</span>` : ""}</li>`).join("")}</ul>
+      ${typeof r.total === "number" ? `<span class="res-total">Total ${rm(r.total)}${r.fee ? ` (incl. ${rm(r.fee)} delivery)` : ""}</span>` : ""}
       ${actions ? `<div class="rider-actions">${actions}</div>` : ""}
     </div>`;
   }).join("");
@@ -138,7 +148,8 @@ async function saveStock(id, value, row) {
   const err = validateStock(value);
   if (err) { toast(err, "err"); renderToday(todayItems); return false; } // US01 AC4: not saved, old value restored
   row && row.classList.add("saving");
-  try { await store.setStock(id, Number(value)); }
+  const it = todayItems.find((i) => i.id === id);
+  try { await store.setStock(id, Number(value), catOf(it)); }
   catch (e) { toast("Couldn't save. Check your connection.", "err"); }
   finally { row && row.classList.remove("saving"); }
   return true;
@@ -178,16 +189,20 @@ getStore().then((s) => {
     e.target.value = "";
   });
   $("#ed-remove").addEventListener("click", () => { editPhoto = ""; showEditPic(); });
+  $("#ed-cat").addEventListener("click", (e) => { const b = e.target.closest(".cat-btn"); if (b) setEditCat(b.dataset.cat); });
   $("#ed-desc").addEventListener("input", () => { $("#ed-count").textContent = `${$("#ed-desc").value.length} / 300`; });
   $("#ed-close").addEventListener("click", closeEditor);
   $("#edit-sheet").addEventListener("click", (e) => { if (e.target.id === "edit-sheet") closeEditor(); });
   $("#edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const data = { photo: editPhoto, desc: $("#ed-desc").value.trim().replace(/\s+/g, " ") };
+    const priceRaw = $("#ed-price").value.trim();
+    const data = { photo: editPhoto, desc: $("#ed-desc").value.trim().replace(/\s+/g, " "), price: priceRaw };
     const problem = validateItemDetails(data);
     if (problem) { $("#ed-error").textContent = problem; $("#ed-error").hidden = false; return; }
+    const it = allItems.find((i) => i.id === editId) || todayItems.find((i) => i.id === editId);
+    const onMenu = !!it && (it.onMenuDate === todayKey() || it.onMenuDate === ALWAYS);
     const btn = $("#ed-save"); btn.disabled = true; btn.textContent = "Saving…";
-    try { await store.setItemDetails(editId, data); toast("Photo and description saved"); closeEditor(); }
+    try { await store.setItemDetails(editId, { ...data, price: toPrice(priceRaw), category: editCat, onMenu }); toast("Food details saved"); closeEditor(); }
     catch (ex) { $("#ed-error").textContent = "Couldn't save. Check your connection."; $("#ed-error").hidden = false; }
     finally { btn.disabled = false; btn.textContent = "Save"; }
   });
@@ -227,7 +242,7 @@ getStore().then((s) => {
     const input = row.querySelector(".step-input");
     if (btn.dataset.act === "inc") { input.value = Number(input.value || 0) + 1; await saveStock(id, input.value, row); }
     if (btn.dataset.act === "dec") { if (Number(input.value) > 0) { input.value = Number(input.value) - 1; await saveStock(id, input.value, row); } }
-    if (btn.dataset.act === "remove") { await store.removeFromToday(id); toast("Removed from today's menu"); }
+    if (btn.dataset.act === "remove") { await store.removeFromToday(id); toast("Removed from the menu"); }
     if (btn.dataset.act === "edit") openEditor(id);
   });
 
@@ -241,19 +256,25 @@ getStore().then((s) => {
   $("#add-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = $("#add-error"); errEl.hidden = true;
-    const name = cleanName($("#new-name").value); const stock = $("#new-stock").value;
-    let err = !name ? "Please enter the food name." : validateStock(stock);
+    const name = cleanName($("#new-name").value); const stock = $("#new-stock").value; const price = $("#new-price").value.trim();
+    let err = !name ? "Please enter the food name." : validateStock(stock) || validatePrice(price);
     if (err) { errEl.textContent = err; errEl.hidden = false; return; }
     try {
-      await store.addItem(name, Number(stock));
-      $("#new-name").value = ""; $("#new-stock").value = ""; $("#new-name").focus();
-      toast(`${name} added to today`);
+      await store.addItem(name, Number(stock), addCat, toPrice(price));
+      $("#new-name").value = ""; $("#new-stock").value = ""; $("#new-price").value = ""; $("#new-name").focus();
+      toast(addCat === "dessert" ? `${name} added. Desserts stay on the menu every day.` : `${name} added to today`);
     } catch (ex) { errEl.textContent = "Couldn't save. Check your connection."; errEl.hidden = false; }
   });
 
   $("#previous").addEventListener("click", async (e) => {
     const c = e.target.closest(".chip"); if (!c) return;
-    await store.putOnToday(c.dataset.id); toast("Added back to today. Check the stock number.");
+    const it = allItems.find((i) => i.id === c.dataset.id);
+    await store.putOnToday(c.dataset.id, catOf(it)); toast("Added back to the menu. Check the stock number.");
+  });
+  $("#add-form").addEventListener("click", (e) => {
+    const b = e.target.closest(".cat-btn"); if (!b) return;
+    addCat = b.dataset.cat;
+    $("#add-form").querySelectorAll(".cat-btn").forEach((x) => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on); });
   });
 
   $("#logout").addEventListener("click", async () => { await store.logout(); location.replace("login.html"); });

@@ -14,6 +14,23 @@ A PWA for Andik Cafe (Kolej 9 UTM). Sprint 1 covers US01–US05:
 | Owner request | Staff add a photo and description to each food; students tap a food to see them | `staff.html`, `index.html` |
 | US07 (early, pick-up) | Logged-in customer adds food to a cart and reserves it for pick-up; staff accept (stock goes down), reject, then mark collected or not collected (stock comes back); customer can cancel while waiting | `cart.html`, `account.html`, `staff.html` |
 
+## Sprint 2 (started 4 Dec 2026)
+
+From the owner review (19 Nov) and her answers (4 Dec):
+
+| Change | Where |
+|---|---|
+| Royal Blue + Royal Yellow theme, Andik Dessert logo in the app and as the app icon | `css/style.css`, `icons/` |
+| Menu in categories: Daily food and Desserts | `index.html`, `staff.html` |
+| Desserts stay on the menu every day; daily food is only for today | `js/store.js` (`onMenuDate: "always"`) |
+| Main page shows names only, "Click here to view photo" opens the photo | `js/student.js` |
+| Staff set a price (RM) for each item | `staff.html` editor |
+| Cart: pick up (free) or delivery (+RM2), with address and total | `cart.html`, `js/cart.js` |
+| Staff and customer see pick-up/delivery, address and total | `js/staff.js`, `js/account.js` |
+| Database rules check category, price, delivery fee and address | `firestore.rules` |
+
+Assumptions (to confirm with the owner): the two category names, and "pay when your food arrives" for delivery. Still waiting for her answer on payment (with or without payment) and the food prices.
+
 ## 1. Try it now (demo mode)
 Demo mode works without Firebase. Data is saved only on that device.
 

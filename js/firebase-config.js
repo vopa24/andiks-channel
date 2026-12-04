@@ -19,3 +19,6 @@ export const CAFE = {
 
 // Demo mode staff password (only used when Firebase is not set up)
 export const DEMO_PASSWORD = "andik123";
+
+// Sprint 2 (owner feedback, 4 Dec): delivery fee per order, paid by the customer
+export const DELIVERY_FEE = 2; // RM

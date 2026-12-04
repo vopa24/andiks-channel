@@ -1,13 +1,29 @@
-// Cart and reservation: the customer reserves food and picks it up at the cafe
-import { getStore, todayKey } from "./store.js";
-import { CAFE } from "./firebase-config.js";
+// Cart and reservation: the customer reserves food, then picks it up or gets it delivered (Sprint 2, US07/US08)
+import { getStore, todayKey, rm, validateOrder, cleanName } from "./store.js";
+import { CAFE, DELIVERY_FEE } from "./firebase-config.js";
 import { $, esc, demoBanner, registerSW, getCart, setCart, cartCount, foodPic, toast } from "./ui.js";
 
 demoBanner();
 registerSW();
-$("#pickup-note").textContent = `Pick up at ${CAFE.name}, ${CAFE.location}. Pay at the counter when you collect.`;
+$("#fee-label").textContent = `+${rm(DELIVERY_FEE)}`;
 
-let store, user = null, profile = null, menu = [], status = null, sending = false;
+let store, user = null, profile = null, menu = [], status = null, sending = false, orderType = "pickup";
+
+function setType(t) {
+  orderType = t;
+  document.querySelectorAll(".order-btn").forEach((b) => { const on = b.dataset.type === t; b.classList.toggle("active", on); b.setAttribute("aria-checked", on); });
+  $("#address-wrap").hidden = t !== "delivery";
+  render();
+}
+
+// Prices: food total + delivery fee. Food without a price yet is shown, but not counted.
+function money(lines) {
+  const ok = lines.filter((l) => l.ok);
+  const food = ok.reduce((a, l) => a + (typeof l.it.price === "number" ? l.it.price * l.qty : 0), 0);
+  const missing = ok.some((l) => typeof l.it.price !== "number");
+  const fee = orderType === "delivery" ? DELIVERY_FEE : 0;
+  return { food: Math.round(food * 100) / 100, fee, total: Math.round((food + fee) * 100) / 100, missing };
+}
 
 function cartLines() {
   const cart = getCart();
@@ -45,7 +61,7 @@ function render() {
       <div class="cart-pic">${l.it ? foodPic(l.it) : ""}</div>
       <div class="cart-info">
         <span class="cart-name">${esc(name)}</span>
-        <span class="cart-meta">${l.ok ? `${l.it.stock} left today` : "Not available, remove it"}</span>
+        <span class="cart-meta">${l.ok ? `${typeof l.it.price === "number" ? rm(l.it.price) + " each · " : ""}${l.it.stock} left today` : "Not available, remove it"}</span>
       </div>
       <div class="stepper sm-step">
         <button class="step" data-act="dec" aria-label="Less" ${l.ok ? "" : "disabled"}>−</button>
@@ -55,6 +71,15 @@ function render() {
       <button class="icon-btn" data-act="remove" aria-label="Remove ${esc(name)}">✕</button>
     </div>`;
   }).join("");
+  const m = money(lines);
+  $("#totals").innerHTML = `
+    <div><span>Food</span><span>${rm(m.food)}</span></div>
+    ${orderType === "delivery" ? `<div><span>Delivery fee</span><span>${rm(m.fee)}</span></div>` : ""}
+    <div class="total-line"><span>Total</span><span>${rm(m.total)}</span></div>
+    ${m.missing ? `<p class="price-note">Some food has no price yet. The cafe will tell you the final price.</p>` : ""}`;
+  $("#pickup-note").textContent = orderType === "delivery"
+    ? "A student rider will bring it to you. Pay when your food arrives."
+    : `Pick up at ${CAFE.name}, ${CAFE.location}. Pay at the counter when you collect.`;
   const bad = lines.some((l) => !l.ok);
   const closed = status && status.state === "closed" && status.updatedAt && todayKey(new Date(status.updatedAt)) === todayKey();
   const btn = $("#reserve-btn");
@@ -91,11 +116,16 @@ $("#cart-list").addEventListener("click", (e) => {
 $("#reserve-btn").addEventListener("click", async () => {
   const err = $("#cart-error"); err.hidden = true;
   if (!profile) { err.textContent = "Your account details are missing. Please log out and create your account again."; err.hidden = false; return; }
-  const items = cartLines().filter((l) => l.ok).map((l) => ({ id: l.id, name: l.it.name, qty: l.qty }));
+  const address = cleanName($("#address").value);
+  const problem = validateOrder({ type: orderType, address });
+  if (problem) { err.textContent = problem; err.hidden = false; $("#address").focus(); return; }
+  const lines = cartLines().filter((l) => l.ok);
+  const items = lines.map((l) => ({ id: l.id, name: l.it.name, qty: l.qty, ...(typeof l.it.price === "number" ? { price: l.it.price } : {}) }));
   if (!items.length) return;
+  const m = money(lines);
   sending = true; render();
   try {
-    await store.createReservation({ uid: user.uid, name: profile.name, phone: profile.phone, items });
+    await store.createReservation({ uid: user.uid, name: profile.name, phone: profile.phone, items, type: orderType, address: orderType === "delivery" ? address : "", fee: m.fee, total: m.total });
     setCart({});
     $("#cart-box").hidden = true; $("#done-box").hidden = false;
     toast("Reservation sent");
@@ -103,3 +133,5 @@ $("#reserve-btn").addEventListener("click", async () => {
     err.textContent = "Couldn't send your reservation. Check your connection and try again."; err.hidden = false;
   } finally { sending = false; render(); }
 });
+
+document.querySelectorAll(".order-btn").forEach((b) => b.addEventListener("click", () => setType(b.dataset.type)));

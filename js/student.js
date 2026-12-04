@@ -1,5 +1,5 @@
 // US02 (today's food + stock) and US04 (opening hours + current status)
-import { getStore, todayKey } from "./store.js";
+import { getStore, todayKey, catOf, CATEGORIES, rm } from "./store.js";
 import { CAFE } from "./firebase-config.js";
 import { $, esc, timeLabel, backAtLabel, demoBanner, registerSW, setupInstall, getCart, setCart, cartCount, foodPic, toast } from "./ui.js";
 
@@ -59,14 +59,26 @@ function renderMenu(items) {
     return;
   }
   items.sort((a, b) => (b.stock > 0) - (a.stock > 0) || a.name.localeCompare(b.name));
-  list.innerHTML = items.map((it) => `
-    <button type="button" class="food ${it.stock <= 0 ? "sold" : ""}" data-id="${esc(it.id)}" aria-label="${esc(it.name)}, see details">
-      <div class="food-top">
-        ${stockLabel(it.stock)}
-        <div class="avatar">${foodPic(it)}${it.stock <= 0 ? `<span class="sold-tag">SOLD OUT</span>` : ""}</div>
-      </div>
-      <div class="food-body"><h3>${esc(it.name)}</h3>${it.desc ? `<p class="food-desc">${esc(it.desc)}</p>` : ""}</div>
-    </button>`).join("");
+  // Sprint 2 (owner feedback): food in categories, names only on the main page, photo on tap
+  list.innerHTML = Object.keys(CATEGORIES).map((cat) => {
+    const group = items.filter((it) => catOf(it) === cat);
+    if (!group.length) return "";
+    return `
+    <div class="cat-group">
+      <h3 class="cat-title">${CATEGORIES[cat]}</h3>
+      ${group.map((it) => `
+      <button type="button" class="food-row ${it.stock <= 0 ? "sold" : ""}" data-id="${esc(it.id)}" aria-label="${esc(it.name)}, see details">
+        <span class="fr-main">
+          <span class="fr-name">${esc(it.name)}</span>
+          ${it.photo ? `<span class="fr-photo">Click here to view photo</span>` : ""}
+        </span>
+        <span class="fr-side">
+          ${typeof it.price === "number" ? `<span class="fr-price">${rm(it.price)}</span>` : ""}
+          ${it.stock <= 0 ? `<span class="fr-stock out">Sold out</span>` : `<span class="fr-stock ${it.stock <= 5 ? "low" : ""}">${it.stock} left</span>`}
+        </span>
+      </button>`).join("")}
+    </div>`;
+  }).join("");
   const last = Math.max(...items.map((i) => i.updatedAt || 0));
   $("#menu-updated").textContent = last ? `Updated ${timeLabel(last)}` : ""; // US02 AC3
 }
@@ -80,7 +92,7 @@ function renderSheet() {
   if (!it) { closeSheet(); return; }
   $("#fs-pic").innerHTML = foodPic(it, "big");
   $("#fs-name").textContent = it.name;
-  $("#fs-stock").innerHTML = stockLabel(it.stock);
+  $("#fs-stock").innerHTML = stockLabel(it.stock) + (typeof it.price === "number" ? ` <span class="sheet-price">${rm(it.price)}</span>` : "");
   $("#fs-desc").textContent = it.desc || "No description yet.";
   $("#fs-desc").classList.toggle("muted-desc", !it.desc);
   const box = $("#fs-actions");
@@ -130,7 +142,7 @@ function updateCartBar() {
 }
 window.addEventListener("cartchange", updateCartBar);
 
-$("#menu-list").addEventListener("click", (e) => { const c = e.target.closest(".food[data-id]"); if (c) { pickQty = 1; openSheet(c.dataset.id); } });
+$("#menu-list").addEventListener("click", (e) => { const c = e.target.closest(".food-row[data-id]"); if (c) { pickQty = 1; openSheet(c.dataset.id); } });
 $("#fs-close").addEventListener("click", closeSheet);
 $("#food-sheet").addEventListener("click", (e) => { if (e.target.id === "food-sheet") closeSheet(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId) closeSheet(); });

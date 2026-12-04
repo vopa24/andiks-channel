@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#FAF6EE">
+  <meta name="theme-color" content="#2B3897">
   <title>Staff dashboard · Andik's Channel</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -59,8 +59,14 @@
       <form id="add-form" class="add-form" novalidate>
         <input id="new-name" type="text" placeholder="Food name" maxlength="60" aria-label="Food name">
         <input id="new-stock" type="number" inputmode="numeric" min="0" step="1" placeholder="Stock" aria-label="Stock">
+        <div class="cat-pick" role="radiogroup" aria-label="Category">
+          <button type="button" class="cat-btn active" data-cat="daily" role="radio" aria-checked="true">Daily food</button>
+          <button type="button" class="cat-btn" data-cat="dessert" role="radio" aria-checked="false">Dessert</button>
+        </div>
+        <input id="new-price" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Price RM (optional)" aria-label="Price in RM">
         <button class="btn btn-primary" type="submit">Add</button>
       </form>
+      <p class="mini-label cat-help">Desserts stay on the menu every day. Daily food is only for today.</p>
       <p class="form-error" id="add-error" role="alert" hidden></p>
       <div id="previous-wrap" hidden>
         <p class="mini-label">Previous items, tap to add back to today</p>
@@ -79,12 +85,25 @@
   <div class="sheet-back" id="edit-sheet" hidden>
     <form class="sheet" id="edit-form" novalidate role="dialog" aria-modal="true" aria-labelledby="ed-title">
       <button type="button" class="sheet-close" id="ed-close" aria-label="Close">✕</button>
-      <h2 id="ed-title">Photo and description</h2>
+      <h2 id="ed-title">Food details</h2>
       <div class="sheet-pic" id="ed-pic"></div>
       <div class="two-btns">
         <input id="ed-photo" type="file" accept="image/*" class="file-input">
         <label for="ed-photo" class="btn btn-light" id="ed-photo-btn">Add photo</label>
         <button type="button" class="btn btn-ghost" id="ed-remove">Remove photo</button>
+      </div>
+      <div class="ed-grid">
+        <div>
+          <span class="ed-label">Category</span>
+          <div class="cat-pick" id="ed-cat" role="radiogroup" aria-label="Category">
+            <button type="button" class="cat-btn" data-cat="daily" role="radio">Daily food</button>
+            <button type="button" class="cat-btn" data-cat="dessert" role="radio">Dessert</button>
+          </div>
+        </div>
+        <div>
+          <label for="ed-price" class="ed-label">Price (RM)</label>
+          <input id="ed-price" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 6.50">
+        </div>
       </div>
       <label for="ed-desc" class="ed-label">Description (ingredients, taste, spicy or not)</label>
       <textarea id="ed-desc" maxlength="300" rows="4" placeholder="e.g. Fried chicken with buttermilk sauce, rice and egg. A bit spicy."></textarea>

@@ -1,9 +1,9 @@
 // Service worker: caches the app shell so it opens fast and works offline.
-const CACHE = "andiks-v8";
+const CACHE = "andiks-v9";
 const SHELL = [
   "./", "./index.html", "./login.html", "./staff.html", "./riders.html", "./account.html", "./cart.html",
   "./css/style.css", "./js/store.js", "./js/ui.js", "./js/student.js", "./js/login.js", "./js/staff.js", "./js/riders.js", "./js/account.js", "./js/cart.js", "./js/firebase-config.js",
-  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"
+  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/logo-192.png"
 ];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
