@@ -44,11 +44,12 @@ export function validateItemDetails({ photo, desc, price }) {
   return validatePrice(price);
 }
 
-// Sprint 2: menu categories (owner feedback 19 Nov). Daily food changes every day, desserts stay on the menu.
-export const CATEGORIES = { daily: "Daily food", dessert: "Desserts" };
-export const ALWAYS = "always"; // onMenuDate of a dessert that stays on the menu every day
-export function catOf(it) { return it && it.category === "dessert" ? "dessert" : "daily"; }
-export function menuDateFor(category) { return category === "dessert" ? ALWAYS : todayKey(); }
+// Sprint 2: menu categories, named and ordered like the owner's own menu list (4 Dec).
+// "Available" is the daily food, which changes every day. Every other category stays on the menu.
+export const CATEGORIES = { daily: "Available", dessert: "Dessert", drinks: "Drinks", instant: "Instant Food", bouquet: "Bouquet" };
+export const ALWAYS = "always"; // onMenuDate of an item that stays on the menu every day
+export function catOf(it) { return it && CATEGORIES[it.category] && it.category !== "daily" ? it.category : "daily"; }
+export function menuDateFor(category) { return CATEGORIES[category] && category !== "daily" ? ALWAYS : todayKey(); }
 
 // Sprint 2 (US08): price in RM, set by staff. Empty means "not set yet".
 export function validatePrice(price) {
@@ -92,11 +93,14 @@ function demoStore() {
     const seed = {
       status: { state: "open", backAt: "", updatedAt: now },
       items: {
-        a1: { name: "Nasi Ayam Buttermilk", stock: 15, onMenuDate: t, category: "daily", price: 8, updatedAt: now },
-        a2: { name: "Popia Big Mac", stock: 8, onMenuDate: t, category: "daily", price: 3.5, updatedAt: now },
-        a3: { name: "Roti Sardin", stock: 0, onMenuDate: t, category: "daily", updatedAt: now },
-        a4: { name: "Maggi Goreng", stock: 12, onMenuDate: "", category: "daily", updatedAt: now },
-        a5: { name: "Puding Roti", stock: 10, onMenuDate: "always", category: "dessert", price: 4, updatedAt: now }
+        a1: { name: "Apam Coklat", stock: 2, onMenuDate: t, category: "daily", updatedAt: now },
+        a2: { name: "Donut Susu", stock: 8, onMenuDate: t, category: "daily", updatedAt: now },
+        a3: { name: "Roti Bajet", stock: 0, onMenuDate: t, category: "daily", updatedAt: now },
+        a4: { name: "Tiramisu", stock: 5, onMenuDate: "always", category: "dessert", updatedAt: now },
+        a5: { name: "Puding Roti", stock: 10, onMenuDate: "always", category: "dessert", updatedAt: now },
+        a6: { name: "Air Soya", stock: 12, onMenuDate: "always", category: "drinks", updatedAt: now },
+        a7: { name: "Ramen Cheese", stock: 6, onMenuDate: "always", category: "instant", updatedAt: now },
+        a8: { name: "Bouquet RM 15", stock: 3, onMenuDate: "always", category: "bouquet", price: 15, updatedAt: now }
       }
     };
     save(seed, false);
@@ -261,7 +265,7 @@ async function firebaseStore() {
       if (price !== null) data.price = price;
       if (!snap.empty) await F.updateDoc(snap.docs[0].ref, data); else await F.addDoc(itemsCol, data);
     },
-    // category: the item's category, so a dessert stays on the menu every day
+    // category: the item's category, so only "Available" (daily food) has to be added again each day
     async setStock(id, stock, category = "daily") { await F.updateDoc(F.doc(db, "items", id), { stock: Number(stock), onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() }); },
     async putOnToday(id, category = "daily") { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() }); },
     async removeFromToday(id) { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: "", updatedAt: F.serverTimestamp() }); },

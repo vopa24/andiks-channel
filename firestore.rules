@@ -21,7 +21,7 @@ service cloud.firestore {
     }
 
     // Students can read food and stock; only staff can change it (US01, US05)
-    // Sprint 2: optional category (desserts stay on the menu) and price in RM
+    // Sprint 2: optional category (only daily food is for one day) and price in RM
     match /items/{id} {
       allow read: if true;
       allow create, update: if isStaff()
@@ -31,7 +31,7 @@ service cloud.firestore {
         && request.resource.data.stock >= 0
         && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() <= 300000))
         && (!('desc' in request.resource.data) || (request.resource.data.desc is string && request.resource.data.desc.size() <= 300))
-        && (!('category' in request.resource.data) || request.resource.data.category in ['daily', 'dessert'])
+        && (!('category' in request.resource.data) || request.resource.data.category in ['daily', 'dessert', 'drinks', 'instant', 'bouquet'])
         && (!('price' in request.resource.data) || (request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 999));
       allow delete: if isStaff();
     }

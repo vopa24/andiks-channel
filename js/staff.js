@@ -28,7 +28,8 @@ function renderStatus(s) {
 
 function renderToday(items) {
   todayItems = items;
-  items.sort((a, b) => catOf(a).localeCompare(catOf(b)) || a.name.localeCompare(b.name));
+  const order = Object.keys(CATEGORIES);
+  items.sort((a, b) => order.indexOf(catOf(a)) - order.indexOf(catOf(b)) || a.name.localeCompare(b.name));
   $("#count").textContent = items.length ? `${items.length} item${items.length > 1 ? "s" : ""}` : "";
   const list = $("#staff-list");
   if (!items.length) {
@@ -41,7 +42,7 @@ function renderToday(items) {
       <div class="stock-name">
         <span>${esc(it.name)}</span>
         ${it.stock <= 0 ? `<span class="pill pill-out">Sold out</span>` : ""}
-        <span class="pill ${catOf(it) === "dessert" ? "pill-dessert" : "pill-daily"}">${CATEGORIES[catOf(it)]}</span>
+        <span class="pill ${catOf(it) === "daily" ? "pill-daily" : "pill-dessert"}">${CATEGORIES[catOf(it)]}</span>
         <span class="price-tag ${typeof it.price === "number" ? "" : "no-price"}">${typeof it.price === "number" ? rm(it.price) : "No price"}</span>
         <button class="link-btn" data-act="edit">Edit price, category, photo, description</button>
       </div>
@@ -262,7 +263,7 @@ getStore().then((s) => {
     try {
       await store.addItem(name, Number(stock), addCat, toPrice(price));
       $("#new-name").value = ""; $("#new-stock").value = ""; $("#new-price").value = ""; $("#new-name").focus();
-      toast(addCat === "dessert" ? `${name} added. Desserts stay on the menu every day.` : `${name} added to today`);
+      toast(addCat === "daily" ? `${name} added to today` : `${name} added. It stays on the menu every day.`);
     } catch (ex) { errEl.textContent = "Couldn't save. Check your connection."; errEl.hidden = false; }
   });
 

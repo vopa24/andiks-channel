@@ -382,12 +382,12 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .sheet-price { display: inline-block; margin-left: 6px; font-weight: 900; color: var(--navy-dark); background: var(--butter); padding: 3px 10px; border-radius: 8px; font-size: .85rem; }
 
 /* Sprint 2: staff category and price */
-.cat-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: #F3F4F6; padding: 4px; border-radius: 12px; }
+.cat-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #F3F4F6; padding: 4px; border-radius: 12px; }
 .cat-btn { border: 0; background: transparent; color: var(--muted); border-radius: 9px; padding: 9px 4px; font-weight: 800; font-size: .8rem; cursor: pointer; }
 .cat-btn.active { background: var(--navy); color: var(--white); }
 .add-form { grid-template-columns: 1fr 88px; }
-.add-form .cat-pick { grid-column: 1 / 2; }
-.add-form #new-price { grid-column: 2 / 3; }
+.add-form .cat-pick { grid-column: 1 / -1; }
+.add-form #new-price { grid-column: 1 / -1; }
 .add-form .btn { grid-column: 1 / -1; width: 100%; }
 @media (min-width: 560px) { .add-form #new-price { min-width: 0; } }
 .cat-help { margin-top: 8px; display: block; }
@@ -395,7 +395,7 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .pill-dessert { background: var(--butter); color: var(--navy-dark); }
 .price-tag { font-size: .78rem; font-weight: 900; color: var(--navy-dark); }
 .price-tag.no-price { color: var(--muted); font-weight: 700; }
-.ed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.ed-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .ed-grid .ed-label { display: block; margin-bottom: 4px; }
 #ed-price { width: 100%; background: #F9FAFB; border: 1px solid #E5E7EB; border-radius: 12px; padding: 10px 12px; font-size: .95rem; font-weight: 600; outline: none; }
 #ed-price:focus { border-color: var(--navy); }
