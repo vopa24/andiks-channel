@@ -417,3 +417,9 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .order-type.is-delivery { color: var(--navy-dark); background: var(--butter); justify-self: start; padding: 2px 8px; border-radius: 7px; }
 .res-total { font-size: .86rem; font-weight: 900; color: var(--navy-dark); }
 .muted-price { color: var(--muted); font-weight: 600; }
+
+/* Sprint 2: walk-in sale (owner concern: stock must match counter sales) */
+.walkin { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.walkin-btn { background: var(--butter); color: var(--navy-dark); border: 0; font-weight: 900; }
+.walkin-btn:disabled { opacity: .45; cursor: not-allowed; }
+.walkin-count { font-size: .78rem; font-weight: 700; color: var(--muted); }

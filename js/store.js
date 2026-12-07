@@ -150,6 +150,13 @@ function demoStore() {
     },
     async putOnToday(id) { const d = load(); if (d.items[id]) { d.items[id].onMenuDate = menuDateFor(catOf(d.items[id])); d.items[id].updatedAt = Date.now(); save(d); } },
     async removeFromToday(id) { const d = load(); if (d.items[id]) { d.items[id].onMenuDate = ""; d.items[id].updatedAt = Date.now(); save(d); } },
+    // Sprint 2 (owner concern: walk-in customers): one sale at the counter lowers the stock and is counted for today
+    async walkInSale(id) {
+      const d = load(); const it = d.items[id]; if (!it || it.stock <= 0) return false;
+      const t = todayKey();
+      d.items[id] = { ...it, stock: it.stock - 1, walkInDate: t, walkInCount: (it.walkInDate === t ? it.walkInCount || 0 : 0) + 1, updatedAt: Date.now() };
+      save(d); return true;
+    },
     onAuth(cb) { authSubs.add(cb); cb(currentUser()); return () => authSubs.delete(cb); },
     async login(email, password) {
       await new Promise((r) => setTimeout(r, 450));
@@ -269,6 +276,16 @@ async function firebaseStore() {
     async setStock(id, stock, category = "daily") { await F.updateDoc(F.doc(db, "items", id), { stock: Number(stock), onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() }); },
     async putOnToday(id, category = "daily") { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: menuDateFor(category), updatedAt: F.serverTimestamp() }); },
     async removeFromToday(id) { await F.updateDoc(F.doc(db, "items", id), { onMenuDate: "", updatedAt: F.serverTimestamp() }); },
+    // Transaction, so two staff selling at the same time never lose a sale or go below 0
+    async walkInSale(id) {
+      const ref = F.doc(db, "items", id); const t = todayKey();
+      return F.runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref); if (!snap.exists()) return false;
+        const it = snap.data(); if ((it.stock || 0) <= 0) return false;
+        tx.update(ref, { stock: it.stock - 1, walkInDate: t, walkInCount: (it.walkInDate === t ? it.walkInCount || 0 : 0) + 1, updatedAt: F.serverTimestamp() });
+        return true;
+      });
+    },
     // Food photo and description (public, students see them)
     async setItemDetails(id, { photo, desc, price, category, onMenu }) {
       const data = { photo: photo || "", desc: desc || "", price: price === null ? F.deleteField() : price, updatedAt: F.serverTimestamp() };

@@ -52,6 +52,10 @@ function renderToday(items) {
         <button class="step" data-act="inc" aria-label="Increase stock of ${esc(it.name)}">+</button>
       </div>
       <button class="icon-btn" data-act="remove" title="Remove from today" aria-label="Remove ${esc(it.name)} from today">✕</button>
+      <div class="walkin">
+        <button class="mini-btn walkin-btn" data-act="walkin" ${it.stock <= 0 ? "disabled" : ""} aria-label="Walk-in customer bought 1 ${esc(it.name)}">Walk-in sold 1</button>
+        <span class="walkin-count">${it.walkInDate === todayKey() && it.walkInCount ? `${it.walkInCount} sold at the counter today` : ""}</span>
+      </div>
     </div>`).join("");
 }
 
@@ -244,6 +248,11 @@ getStore().then((s) => {
     if (btn.dataset.act === "inc") { input.value = Number(input.value || 0) + 1; await saveStock(id, input.value, row); }
     if (btn.dataset.act === "dec") { if (Number(input.value) > 0) { input.value = Number(input.value) - 1; await saveStock(id, input.value, row); } }
     if (btn.dataset.act === "remove") { await store.removeFromToday(id); toast("Removed from the menu"); }
+    if (btn.dataset.act === "walkin") {
+      btn.disabled = true;
+      try { const done = await store.walkInSale(id); toast(done ? "Walk-in sale saved. Stock −1" : "Already sold out"); }
+      catch { toast("Could not save. Check your internet and try again."); btn.disabled = false; }
+    }
     if (btn.dataset.act === "edit") openEditor(id);
   });
 
