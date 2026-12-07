@@ -423,3 +423,5 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .walkin-btn { background: var(--butter); color: var(--navy-dark); border: 0; font-weight: 900; }
 .walkin-btn:disabled { opacity: .45; cursor: not-allowed; }
 .walkin-count { font-size: .78rem; font-weight: 700; color: var(--muted); }
+
+.cat-btn { line-height: 1.2; }
