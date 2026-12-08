@@ -68,6 +68,20 @@ function renderPrevious() {
 
 // US10: staff check the matric card photo, then approve or reject the rider
 const RIDER_PILL = { pending: ["Waiting", "pill-wait"], approved: ["Approved", "pill-ok"], rejected: ["Rejected", "pill-out"] };
+// Owner feedback 8 Dec: suggestions sent from the student page
+function renderFeedback(list) {
+  $("#fb-count").textContent = list.length ? `${list.length} total` : "";
+  const box = $("#fb-list");
+  if (!list.length) { box.innerHTML = `<p class="mini-label">No suggestions yet.</p>`; return; }
+  const day = (ms) => ms ? new Intl.DateTimeFormat("en-MY", { day: "numeric", month: "short" }).format(new Date(ms)) : "";
+  box.innerHTML = list.slice(0, 50).map((f) => `
+    <div class="fb-item" data-id="${esc(f.id)}">
+      <div class="fb-meta"><span>${esc(f.name || "Anonymous")} · ${esc(day(f.createdAt))} ${esc(timeLabel(f.createdAt))}</span>
+        <button class="mini-btn" data-act="fb-del" type="button">Delete</button></div>
+      <p>${esc(f.text)}</p>
+    </div>`).join("");
+}
+
 function renderRiders(list) {
   const order = { pending: 0, approved: 1, rejected: 2 };
   list.sort((a, b) => (order[a.status] - order[b.status]) || (b.createdAt - a.createdAt));
@@ -213,6 +227,14 @@ getStore().then((s) => {
   });
 
   store.onRiderRequests(renderRiders);
+  store.onFeedback(renderFeedback);
+  $("#fb-list").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act=fb-del]"); if (!b) return;
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to delete"; return; }
+    b.disabled = true;
+    try { await store.deleteFeedback(b.closest("[data-id]").dataset.id); toast("Suggestion deleted"); }
+    catch { toast("Could not delete. Try again."); b.disabled = false; }
+  });
 
   $("#rider-list").addEventListener("click", async (e) => {
     const btn = e.target.closest("button"); if (!btn) return;

@@ -63,6 +63,15 @@ export function validatePrice(price) {
 export function toPrice(price) { return price === "" || price === null || price === undefined ? null : Math.round(Number(price) * 100) / 100; }
 export function rm(n) { return "RM" + Number(n).toFixed(2); }
 
+// Owner feedback 8 Dec: students send suggestions and feedback to the cafe
+export function validateFeedback({ text, name }) {
+  const t = String(text || "").trim();
+  if (t.length < 3) return "Please write your suggestion first.";
+  if (t.length > 500) return "Please keep it under 500 characters.";
+  if (String(name || "").trim().length > 60) return "Name is too long.";
+  return null;
+}
+
 // Sprint 2 (US07/US08): pick-up or delivery. Delivery needs where to send it.
 export function validateOrder({ type, address }) {
   if (!["pickup", "delivery"].includes(type)) return "Please choose pick-up or delivery.";
@@ -193,6 +202,14 @@ function demoStore() {
       d.riders[id].status = status; save(d);
     },
     async deleteRiderRequest(id) { const d = load(); if (d.riders) { delete d.riders[id]; save(d); } },
+    // Suggestions and feedback (owner feedback 8 Dec)
+    async sendFeedback({ text, name }) {
+      const d = load(); d.feedback = d.feedback || {};
+      const id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      d.feedback[id] = { text: text.trim(), name: (name || "").trim(), createdAt: Date.now() }; save(d); return id;
+    },
+    onFeedback(cb) { return sub(() => cb(Object.entries(load().feedback || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.createdAt - a.createdAt))); },
+    async deleteFeedback(id) { const d = load(); if (d.feedback) { delete d.feedback[id]; save(d); } },
     // Food photo and description
     async setItemDetails(id, { photo, desc, price, category }) {
       const d = load(); const it = d.items[id]; if (!it) return;
@@ -363,6 +380,16 @@ async function firebaseStore() {
       batch.delete(F.doc(db, "riderStatus", id));
       await batch.commit();
     },
+    // Suggestions and feedback (owner feedback 8 Dec). Anyone can send; only staff can read or delete.
+    async sendFeedback({ text, name }) {
+      await F.addDoc(F.collection(db, "feedback"), { text: text.trim(), name: (name || "").trim(), createdAt: F.serverTimestamp() });
+    },
+    onFeedback(cb) {
+      return F.onSnapshot(F.collection(db, "feedback"),
+        (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) })).sort((a, b) => b.createdAt - a.createdAt)),
+        () => cb([]));
+    },
+    async deleteFeedback(id) { await F.deleteDoc(F.doc(db, "feedback", id)); },
     // A logged-in account is staff only if it has a document in the "staff" collection (added by our team)
     onAuth(cb) {
       return A.onAuthStateChanged(auth, async (u) => {

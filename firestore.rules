@@ -103,6 +103,15 @@ service cloud.firestore {
       allow update: if isStaff()
         && request.resource.data.status in ['pending', 'approved', 'rejected'];
     }
+    // Owner feedback 8 Dec: anyone can send a suggestion; only staff can read or delete it.
+    match /feedback/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['text', 'name', 'createdAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.size() >= 3 && request.resource.data.text.size() <= 500
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isStaff();
+    }
     // The rider checks the result here. It holds the status only, no personal data.
     match /riderStatus/{id} {
       allow get: if true;

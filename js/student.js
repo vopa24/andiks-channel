@@ -1,5 +1,5 @@
 // US02 (today's food + stock) and US04 (opening hours + current status)
-import { getStore, todayKey, catOf, CATEGORIES, rm } from "./store.js";
+import { getStore, todayKey, catOf, CATEGORIES, rm, validateFeedback } from "./store.js";
 import { CAFE } from "./firebase-config.js";
 import { $, esc, timeLabel, backAtLabel, demoBanner, registerSW, setupInstall, getCart, setCart, cartCount, foodPic, toast } from "./ui.js";
 
@@ -41,7 +41,29 @@ function stockLabel(stock) {
   return `<span class="food-stock ${stock <= 5 ? "low" : ""}">Available • ${stock} left</span>`;
 }
 
-let user = null, menu = [], openId = null;
+let user = null, menu = [], openId = null, activeCat = null;
+
+// Owner feedback 8 Dec: an icon per category; tap one to see only its food (less scrolling)
+const CAT_ICONS = {
+  daily: '<path d="M3 11h18a9 9 0 0 1-18 0z"/><path d="M8 7.5c0-1 1-1.2 1-2.3M12 7.5c0-1 1-1.2 1-2.3M16 7.5c0-1 1-1.2 1-2.3"/>',
+  dessert: '<path d="M4 20h16v-7H4z"/><path d="M4 16.5c2 1 4 1 6 0s4-1 6 0 3 1 4 0"/><path d="M12 13V9.5"/><path d="M12 7c.9 0 1.4-.7 1.4-1.4C13.4 4.6 12 3 12 3s-1.4 1.6-1.4 2.6C10.6 6.3 11.1 7 12 7z"/>',
+  drinks: '<path d="M6 8h12l-1.6 12H7.6z"/><path d="M12 8l2.2-5H17"/><path d="M6.6 12.5h10.8"/>',
+  instant: '<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M4 11.5h16"/><path d="M9 3.5l3 3.5 3-3.5"/>',
+  bouquet: '<circle cx="12" cy="7" r="2.2"/><circle cx="8" cy="9" r="2"/><circle cx="16" cy="9" r="2"/><path d="M12 9.5V21"/><path d="M12 16c-2.5 0-4.5-1.6-4.5-3.6 2.2 0 4.5 1.3 4.5 3.6zM12 18.5c2.5 0 4.5-1.6 4.5-3.6-2.2 0-4.5 1.3-4.5 3.6z"/>',
+};
+const catIcon = (c) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CAT_ICONS[c]}</svg>`;
+
+function renderTabs(cats, counts) {
+  const tabs = $("#cat-tabs");
+  tabs.hidden = cats.length < 2;
+  tabs.style.setProperty("--n", cats.length);
+  tabs.innerHTML = cats.map((c) => `
+    <button type="button" class="cat-tab ${c === activeCat ? "active" : ""}" role="tab" aria-selected="${c === activeCat}" data-cat="${c}">
+      <span class="ct-icon">${catIcon(c)}</span>
+      <span class="ct-name">${CATEGORIES[c]}</span>
+      <span class="ct-count">${counts[c]}</span>
+    </button>`).join("");
+}
 
 function renderMenu(items) {
   menu = items;
@@ -56,11 +78,16 @@ function renderMenu(items) {
         <p class="empty-sub">The cafe staff will post today's food soon. Check back later.</p>
       </div>`;
     $("#menu-updated").textContent = "";
+    $("#cat-tabs").hidden = true;
     return;
   }
   items.sort((a, b) => (b.stock > 0) - (a.stock > 0) || a.name.localeCompare(b.name));
   // Sprint 2 (owner feedback): food in categories, names only on the main page, photo on tap
-  list.innerHTML = Object.keys(CATEGORIES).map((cat) => {
+  const counts = {}; items.forEach((it) => { counts[catOf(it)] = (counts[catOf(it)] || 0) + 1; });
+  const cats = Object.keys(CATEGORIES).filter((c) => counts[c]);
+  if (!cats.includes(activeCat)) activeCat = cats[0];
+  renderTabs(cats, counts);
+  list.innerHTML = [activeCat].map((cat) => {
     const group = items.filter((it) => catOf(it) === cat);
     if (!group.length) return "";
     return `
@@ -143,6 +170,10 @@ function updateCartBar() {
 window.addEventListener("cartchange", updateCartBar);
 
 $("#menu-list").addEventListener("click", (e) => { const c = e.target.closest(".food-row[data-id]"); if (c) { pickQty = 1; openSheet(c.dataset.id); } });
+$("#cat-tabs").addEventListener("click", (e) => {
+  const t = e.target.closest(".cat-tab"); if (!t || t.dataset.cat === activeCat) return;
+  activeCat = t.dataset.cat; renderMenu(menu);
+});
 $("#fs-close").addEventListener("click", closeSheet);
 $("#food-sheet").addEventListener("click", (e) => { if (e.target.id === "food-sheet") closeSheet(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openId) closeSheet(); });
@@ -161,4 +192,22 @@ $("#fs-actions").addEventListener("click", (e) => {
 getStore().catch(() => {
   $("#status-title").textContent = "Can't connect right now";
   $("#menu-list").innerHTML = `<div class="empty"><p class="empty-title">Can't load the menu</p><p class="empty-sub">Check your internet and refresh.</p></div>`;
+});
+
+// Suggestions and feedback (owner feedback 8 Dec)
+let fbSending = false;
+$("#fb-form").addEventListener("submit", async (e) => {
+  e.preventDefault(); if (fbSending) return;
+  const text = $("#fb-text").value, name = $("#fb-name").value;
+  const err = $("#fb-error"); err.hidden = true; $("#fb-done").hidden = true;
+  const problem = validateFeedback({ text, name });
+  if (problem) { err.textContent = problem; err.hidden = false; return; }
+  fbSending = true; $("#fb-send").disabled = true; $("#fb-send").textContent = "Sending…";
+  try {
+    const store = await getStore();
+    await store.sendFeedback({ text, name });
+    $("#fb-text").value = ""; $("#fb-done").hidden = false;
+  } catch {
+    err.textContent = "Could not send. Check your internet and try again."; err.hidden = false;
+  } finally { fbSending = false; $("#fb-send").disabled = false; $("#fb-send").textContent = "Send"; }
 });

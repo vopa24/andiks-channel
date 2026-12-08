@@ -29,6 +29,8 @@ From the owner review (19 Nov) and her answers (4 Dec):
 | Staff and customer see pick-up/delivery, address and total | `js/staff.js`, `js/account.js` |
 | Database rules check category, price, delivery fee and address | `firestore.rules` |
 | "Walk-in sold 1" button: lowers stock and counts counter sales for today | `js/staff.js`, `js/store.js` |
+| Category icons: tap a category to see only its food (owner feedback 8 Dec) | `index.html`, `js/student.js` |
+| Suggestions & feedback: students send, staff read and delete (owner feedback 8 Dec) | `index.html`, `staff.html`, `firestore.rules` |
 
 Assumptions (to confirm with the owner): that Dessert, Drinks, Instant Food and Bouquet stay on the menu every day, and "pay when your food arrives" for delivery. Still waiting for her answer on payment (with or without payment) and the food prices.
 

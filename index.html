@@ -50,6 +50,7 @@
         <h2>Today's food</h2>
         <span class="updated" id="menu-updated"></span>
       </div>
+      <div id="cat-tabs" class="cat-tabs" role="tablist" aria-label="Food categories" hidden></div>
       <div id="menu-list" class="menu-list" aria-live="polite">
         <div class="food-row skeleton"></div><div class="food-row skeleton"></div>
       </div>
@@ -57,6 +58,22 @@
 
     <section class="tip">
       <p>Check here before you walk to the cafe. Stock and status are updated by the cafe staff.</p>
+    </section>
+
+    <!-- Owner feedback 8 Dec: a place for students to send suggestions -->
+    <section class="card feedback-card" id="feedback">
+      <h2>Suggestions &amp; feedback</h2>
+      <p class="mini-label">Tell Andik Cafe what you like, what to improve, or food you want to see. Only the cafe staff can read it.</p>
+      <form id="fb-form" novalidate>
+        <label for="fb-text" class="sr-only">Your suggestion</label>
+        <textarea id="fb-text" rows="3" maxlength="500" placeholder="e.g. Please add more drinks after 8pm"></textarea>
+        <div class="fb-row">
+          <input id="fb-name" type="text" maxlength="60" placeholder="Your name (optional)" aria-label="Your name (optional)" autocomplete="name">
+          <button class="btn btn-primary" id="fb-send" type="submit">Send</button>
+        </div>
+        <p class="form-error" id="fb-error" hidden></p>
+        <p class="fb-done" id="fb-done" hidden>Thank you! Your suggestion was sent to the cafe.</p>
+      </form>
     </section>
   </main>
 
