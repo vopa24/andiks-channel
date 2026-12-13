@@ -452,3 +452,15 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .fb-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .76rem; font-weight: 700; color: var(--muted); }
 
 .menu { min-width: 0; }
+
+/* Sprint 3 (S3-01): rider available / unavailable */
+.result-badge[data-state="approved"] { background: var(--forest-soft); color: var(--forest); }
+.rider-result .btn { width: 100%; }
+.duty-seg { grid-template-columns: repeat(2, 1fr); width: 100%; }
+.duty-seg .seg { font-size: .95rem; padding: 16px 4px; }
+.duty-seg .seg:disabled { opacity: .6; cursor: wait; }
+.duty-now { margin: 0; font-weight: 800; font-size: .92rem; color: var(--white); }
+.duty-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px; background: var(--cream); border: 1px solid var(--line); border-radius: 16px; }
+.duty-row .rider-info { min-width: 0; }
+.duty-pill-on { background: var(--forest-soft); color: var(--forest); }
+.duty-pill-off { background: #F3F4F6; color: var(--muted); }

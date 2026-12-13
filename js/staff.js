@@ -1,10 +1,10 @@
 // US01 (update food + stock) and US03 (set cafe status). US05: page needs login.
-import { getStore, cleanName, validateStock, todayKey, validateItemDetails, validatePrice, toPrice, rm, catOf, CATEGORIES, ALWAYS } from "./store.js";
+import { getStore, cleanName, validateStock, todayKey, validateItemDetails, validatePrice, toPrice, rm, catOf, CATEGORIES, ALWAYS, tripsToday } from "./store.js";
 import { $, esc, timeLabel, toast, demoBanner, registerSW, foodPic, shrinkImage } from "./ui.js";
 
 registerSW();
 
-let store, selected = "open", allItems = [], todayItems = [], addCat = "daily";
+let store, selected = "open", allItems = [], todayItems = [], addCat = "daily", riderReqs = [];
 
 function selectState(state) {
   selected = state;
@@ -82,7 +82,28 @@ function renderFeedback(list) {
     </div>`).join("");
 }
 
+// S3-01 (owner 8 Dec): approved riders, available first, with their trips today
+function renderDuty(list) {
+  list.sort((a, b) => (b.available - a.available) || String(a.name).localeCompare(String(b.name)));
+  const on = list.filter((r) => r.available).length;
+  $("#duty-count").textContent = list.length ? `${on} available now` : "";
+  const box = $("#duty-list");
+  if (!list.length) { box.innerHTML = `<p class="muted">No approved riders yet. Approve a rider request below.</p>`; return; }
+  box.innerHTML = list.map((r) => {
+    const n = tripsToday(r);
+    return `
+    <div class="duty-row" data-id="${esc(r.id)}">
+      <div class="rider-info">
+        <span class="rider-name">${esc(r.name)}</span>
+        <span class="rider-meta">${esc(r.phone)} · ${n} trip${n === 1 ? "" : "s"} today</span>
+      </div>
+      <span class="pill ${r.available ? "duty-pill-on" : "duty-pill-off"}">${r.available ? "Available" : "Unavailable"}</span>
+    </div>`;
+  }).join("");
+}
+
 function renderRiders(list) {
+  riderReqs = list;
   const order = { pending: 0, approved: 1, rejected: 2 };
   list.sort((a, b) => (order[a.status] - order[b.status]) || (b.createdAt - a.createdAt));
   const waiting = list.filter((r) => r.status === "pending").length;
@@ -97,7 +118,7 @@ function renderRiders(list) {
       <div class="rider-info">
         <span class="rider-name">${esc(r.name)} <span class="pill ${cls}">${label}</span></span>
         <span class="rider-meta">${esc(r.matric)} · ${esc(r.phone)}</span>
-        <span class="rider-meta">Sent ${esc(timeLabel(r.createdAt))}</span>
+        <span class="rider-meta">Sent ${esc(timeLabel(r.createdAt))}${r.uid ? "" : " · old request without an account, ask them to register again"}</span>
       </div>
       <div class="rider-actions">
         ${r.status === "pending"
@@ -227,6 +248,7 @@ getStore().then((s) => {
   });
 
   store.onRiderRequests(renderRiders);
+  store.onRiders(renderDuty);
   store.onFeedback(renderFeedback);
   $("#fb-list").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act=fb-del]"); if (!b) return;
@@ -241,7 +263,7 @@ getStore().then((s) => {
     const row = btn.closest(".rider-row"); const id = row.dataset.id; const act = btn.dataset.act;
     if (act === "photo") { const v = $("#photo-view"); v.querySelector("img").src = btn.querySelector("img").src; v.hidden = false; return; }
     try {
-      if (act === "approve") { await store.setRiderStatus(id, "approved"); toast("Rider approved"); }
+      if (act === "approve") { await store.setRiderStatus(id, "approved", riderReqs.find((r) => r.id === id)); toast("Rider approved"); }
       if (act === "reject") { await store.setRiderStatus(id, "rejected"); toast("Rider rejected"); }
       if (act === "delete") {
         if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Tap again to delete"; return; }

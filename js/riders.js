@@ -1,23 +1,22 @@
 // US10: a student registers as a rider and is verified by cafe staff (matric card photo)
-import { getStore, cleanName, validateRider } from "./store.js";
-import { $, demoBanner, registerSW } from "./ui.js";
+// Sprint 3: the rider uses their student account, and an approved rider shows if they are available (S3-01)
+import { getStore, cleanName, validateRider, tripsToday } from "./store.js";
+import { $, demoBanner, registerSW, toast } from "./ui.js";
 
 demoBanner();
 registerSW();
 
-const KEY = "andiks-rider-id";
-const getId = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
-const setId = (v) => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (e) { /* ignore */ } };
+// Sprint 2 kept the request id on the phone. Sprint 3 uses the account instead, so the old key is removed.
+try { localStorage.removeItem("andiks-rider-id"); } catch (e) { /* ignore */ }
 
 const RESULT = {
   pending:  { badge: "Waiting for approval", title: "Request sent", text: "Cafe staff will check your matric card. Open this page again later to see the result." },
-  approved: { badge: "Verified", title: "You are approved", text: "Cafe staff verified you as a UTM student rider." },
-  rejected: { badge: "Not approved", title: "Request rejected", text: "Cafe staff could not verify your matric card. You can register again with a clearer photo.", again: true },
-  missing:  { badge: "Not found", title: "No request found", text: "Your request is no longer saved. Please register again.", again: true }
+  rejected: { badge: "Not approved", title: "Request rejected", text: "Cafe staff could not verify your matric card. You can register again with a clearer photo.", again: true }
 };
+const PANELS = ["#rider-loading", "#rider-login", "#rider-staff", "#rider-form", "#rider-result", "#rider-duty"];
+function show(id) { PANELS.forEach((p) => { $(p).hidden = p !== id; }); }
 
 let photoData = "";
-let stop = null;
 
 // Make the photo small enough to save (max 1000px, JPEG), on the phone before sending
 function shrink(file) {
@@ -43,23 +42,60 @@ function shrink(file) {
   });
 }
 
-function showForm() {
-  if (stop) { stop(); stop = null; }
-  $("#rider-result").hidden = true; $("#rider-form").hidden = false;
-}
-
 function showResult(state) {
-  const r = RESULT[state] || RESULT.missing;
-  $("#rider-form").hidden = true;
-  const box = $("#rider-result"); box.hidden = false; box.dataset.state = state || "missing";
+  const r = RESULT[state] || RESULT.pending;
+  show("#rider-result");
+  const box = $("#rider-result"); box.dataset.state = state;
   $("#result-badge").textContent = r.badge; $("#result-title").textContent = r.title; $("#result-text").textContent = r.text;
   $("#rider-again").hidden = !r.again;
 }
 
+function renderDuty(p) {
+  if (!p) {
+    $("#duty-now").textContent = "Your rider profile is not ready yet. Please ask the cafe staff.";
+    document.querySelectorAll("#rider-duty .seg").forEach((b) => { b.disabled = true; });
+    return;
+  }
+  $("#duty-hello").textContent = `Hi, ${String(p.name || "Rider").split(" ")[0]}`;
+  document.querySelectorAll("#rider-duty .seg").forEach((b) => {
+    const on = (b.dataset.avail === "1") === !!p.available;
+    b.disabled = false; b.classList.toggle("active", on); b.setAttribute("aria-checked", on);
+  });
+  $("#duty-now").textContent = p.available ? "You are Available. The cafe can give you deliveries." : "You are Unavailable. You will not get deliveries.";
+  const n = tripsToday(p);
+  $("#duty-trips").textContent = `Trips today: ${n}`;
+}
+
 getStore().then((store) => {
-  const watch = (id) => { if (stop) stop(); stop = store.onRiderStatus(id, (status) => showResult(status || "missing")); };
-  const saved = getId();
-  if (saved) watch(saved); else showForm();
+  let user = null, stopStatus = null, stopRider = null, prefilled = false;
+  const stopAll = () => { if (stopStatus) stopStatus(); if (stopRider) stopRider(); stopStatus = stopRider = null; };
+
+  function showForm() {
+    show("#rider-form");
+    if (prefilled || !store.onProfile) return;
+    prefilled = true;
+    // Fill in the saved name and phone from the student account
+    const stop = store.onProfile(user.uid, (p) => {
+      if (p) { if (!$("#r-name").value) $("#r-name").value = p.name || ""; if (!$("#r-phone").value) $("#r-phone").value = p.phone || ""; }
+      setTimeout(() => stop && stop(), 0);
+    });
+  }
+
+  store.onAuth((u) => {
+    stopAll(); user = u; prefilled = false;
+    if (!u) { show("#rider-login"); return; }
+    if (u.isStaff) { show("#rider-staff"); return; }
+    stopStatus = store.onRiderStatus(u.uid, (status) => {
+      if (stopRider && status !== "approved") { stopRider(); stopRider = null; }
+      if (!status) { showForm(); return; }
+      if (status === "approved") {
+        show("#rider-duty");
+        if (!stopRider) stopRider = store.onMyRider(u.uid, renderDuty);
+        return;
+      }
+      showResult(status);
+    });
+  });
 
   $("#r-photo").addEventListener("change", async (e) => {
     const err = $("#rider-error"); err.hidden = true;
@@ -78,6 +114,7 @@ getStore().then((store) => {
   $("#rider-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = $("#rider-error"); err.hidden = true;
+    if (!user) { show("#rider-login"); return; }
     const data = {
       name: cleanName($("#r-name").value),
       matric: $("#r-matric").value.trim().toUpperCase(),
@@ -88,16 +125,25 @@ getStore().then((store) => {
     if (problem) { err.textContent = problem; err.hidden = false; return; }
     const btn = $("#rider-btn"); btn.disabled = true; btn.textContent = "Sending…";
     try {
-      const id = await store.submitRiderRequest(data);
-      setId(id); watch(id);
+      await store.submitRiderRequest(user.uid, data);
     } catch (ex) {
-      err.textContent = "Couldn't send your request. Check your connection and try again."; err.hidden = false;
+      err.textContent = ex.userMessage || "Couldn't send your request. Check your connection and try again."; err.hidden = false;
     } finally { btn.disabled = false; btn.textContent = "Send for verification"; }
   });
 
   $("#rider-again").addEventListener("click", () => {
-    setId(null); photoData = "";
+    photoData = "";
     $("#rider-form").reset(); $("#r-preview").hidden = true; $("#r-photo-btn").textContent = "Take or choose a photo";
-    showForm();
+    prefilled = false; showForm();
+  });
+
+  // S3-01: switch available / unavailable
+  $("#rider-duty").addEventListener("click", async (e) => {
+    const b = e.target.closest(".seg"); if (!b || !user || b.classList.contains("active")) return;
+    const want = b.dataset.avail === "1";
+    document.querySelectorAll("#rider-duty .seg").forEach((x) => { x.disabled = true; });
+    try { await store.setAvailable(user.uid, want); toast(want ? "You are Available" : "You are Unavailable"); }
+    catch (ex) { toast("Couldn't save. Check your connection and try again.", "err"); }
+    finally { document.querySelectorAll("#rider-duty .seg").forEach((x) => { x.disabled = false; }); }
   });
 });

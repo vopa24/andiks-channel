@@ -85,23 +85,27 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']));
     }
 
-    // Rider verification (US10): anyone can send one request with a matric card photo,
-    // but only staff can read, approve, reject or delete it.
+    // Rider verification (US10): a logged-in student sends one request with a matric card photo.
+    // Sprint 3: the request id is the student's own account id, so the rider can be linked to their account.
+    // Only staff can read, approve, reject or delete it. After a rejection, the student can send it again.
+    function validRiderRequest(d, id) {
+      return request.auth != null && id == request.auth.uid
+        && d.keys().hasOnly(['uid', 'name', 'matric', 'phone', 'photo', 'status', 'createdAt'])
+        && d.uid == request.auth.uid
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.matric is string && d.matric.size() >= 5 && d.matric.size() <= 12
+        && d.phone is string && d.phone.size() >= 9 && d.phone.size() <= 20
+        && d.photo is string && d.photo.size() > 0 && d.photo.size() <= 700000
+        && d.status == 'pending'
+        && d.createdAt == request.time;
+    }
     match /riderRequests/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['name', 'matric', 'phone', 'photo', 'status', 'createdAt'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
-        && request.resource.data.matric is string
-        && request.resource.data.matric.size() >= 5 && request.resource.data.matric.size() <= 12
-        && request.resource.data.phone is string
-        && request.resource.data.phone.size() >= 9 && request.resource.data.phone.size() <= 20
-        && request.resource.data.photo is string
-        && request.resource.data.photo.size() > 0 && request.resource.data.photo.size() <= 700000
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+      allow create: if validRiderRequest(request.resource.data, id);
       allow read, delete: if isStaff();
-      allow update: if isStaff()
-        && request.resource.data.status in ['pending', 'approved', 'rejected'];
+      allow update: if (isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['pending', 'approved', 'rejected'])
+        || (resource.data.status == 'rejected' && validRiderRequest(request.resource.data, id));
     }
     // Owner feedback 8 Dec: anyone can send a suggestion; only staff can read or delete it.
     match /feedback/{id} {
@@ -116,11 +120,40 @@ service cloud.firestore {
     match /riderStatus/{id} {
       allow get: if true;
       allow list, delete: if isStaff();
-      allow create: if request.resource.data.keys().hasOnly(['status'])
-        && request.resource.data.status == 'pending';
-      allow update: if isStaff()
+      allow create: if request.auth != null && id == request.auth.uid
         && request.resource.data.keys().hasOnly(['status'])
-        && request.resource.data.status in ['pending', 'approved', 'rejected'];
+        && request.resource.data.status == 'pending';
+      allow update: if (isStaff()
+          && request.resource.data.keys().hasOnly(['status'])
+          && request.resource.data.status in ['pending', 'approved', 'rejected'])
+        || (request.auth != null && id == request.auth.uid
+          && resource.data.status == 'rejected'
+          && request.resource.data.keys().hasOnly(['status'])
+          && request.resource.data.status == 'pending');
+    }
+
+    // S3-01 (owner 8 Dec): rider profile, made by staff when they approve a rider.
+    // The rider can only switch available / unavailable on their own profile.
+    // Trips are only changed by staff (fair assignment, S3-04).
+    function validRiderProfile(d) {
+      return d.keys().hasOnly(['name', 'phone', 'available', 'trips', 'tripsDate', 'lastTripAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.phone is string && d.phone.size() >= 9 && d.phone.size() <= 20
+        && d.available is bool
+        && d.trips is int && d.trips >= 0
+        && d.tripsDate is string
+        && d.lastTripAt is number;
+    }
+    match /riders/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isStaff());
+      allow list: if isStaff();
+      allow create: if isStaff() && validRiderProfile(request.resource.data);
+      allow update: if (isStaff() && validRiderProfile(request.resource.data))
+        || (request.auth != null && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['available', 'updatedAt'])
+          && request.resource.data.available is bool
+          && request.resource.data.updatedAt == request.time);
+      allow delete: if isStaff();
     }
   }
 }

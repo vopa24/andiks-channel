@@ -34,6 +34,16 @@ From the owner review (19 Nov) and her answers (4 Dec):
 
 Assumptions (to confirm with the owner): that Dessert, Drinks, Instant Food and Bouquet stay on the menu every day, and "pay when your food arrives" for delivery. Still waiting for her answer on payment (with or without payment) and the food prices.
 
+## Sprint 3 (10–23 Dec 2026, planned 14 Dec)
+
+Goal: delivery orders reach students through riders, given out fairly (owner feedback 8 Dec).
+
+| Card | Change | Where |
+|---|---|---|
+| S3-01 | Riders register with their student account (log in first). Staff approval makes a rider profile. An approved rider switches Available / Unavailable; staff see who is available and their trips today. Rules: only the rider can switch their own status, and only staff change trips | `riders.html`, `js/riders.js`, `staff.html`, `firestore.rules` (`riders`) |
+
+Note: rider requests sent before Sprint 3 have no account, so those riders need to register again.
+
 ## 1. Try it now (demo mode)
 Demo mode works without Firebase. Data is saved only on that device.
 

@@ -21,6 +21,23 @@
   </div>
 
   <main class="login-card">
+    <p class="sub" id="rider-loading">Loading…</p>
+
+    <!-- Sprint 3: a rider needs a student account first -->
+    <div class="form rider-result" id="rider-login" hidden>
+      <h1>Become a Rider</h1>
+      <p class="sub">Please log in to your student account first. Your rider status is saved in your account.</p>
+      <a class="btn btn-primary" href="account.html?next=riders#login">Log in</a>
+      <a class="btn btn-light" href="account.html?next=riders#signup">Create an account</a>
+    </div>
+
+    <!-- Staff accounts are not riders -->
+    <div class="form rider-result" id="rider-staff" hidden>
+      <h1>Staff account</h1>
+      <p class="sub">You are logged in as cafe staff. Riders are approved on the staff page.</p>
+      <a class="btn btn-primary" href="staff.html">Go to the staff page</a>
+    </div>
+
     <!-- Registration form -->
     <form class="form" id="rider-form" novalidate hidden>
       <h1>Become a Rider</h1>
@@ -54,6 +71,20 @@
       <h1 id="result-title"></h1>
       <p class="sub" id="result-text"></p>
       <button class="btn btn-primary" id="rider-again" type="button" hidden>Register again</button>
+    </div>
+
+    <!-- S3-01 (owner 8 Dec): approved rider shows if they are available -->
+    <div class="form rider-result" id="rider-duty" hidden>
+      <span class="result-badge" data-state="approved">Verified rider</span>
+      <h1 id="duty-hello">Rider</h1>
+      <p class="sub">Are you available to deliver now? You only get deliveries when you are Available.</p>
+      <div class="segmented duty-seg" role="radiogroup" aria-label="Your rider status">
+        <button type="button" role="radio" data-avail="1" class="seg seg-open">Available</button>
+        <button type="button" role="radio" data-avail="0" class="seg seg-closed">Unavailable</button>
+      </div>
+      <p class="duty-now" id="duty-now" role="status"></p>
+      <p class="hint" id="duty-trips"></p>
+      <a class="btn btn-light" href="account.html">My account</a>
     </div>
   </main>
 

@@ -50,6 +50,10 @@ function authMessage(ex, fallback) {
   return fallback;
 }
 
+// Sprint 3: "Become a Rider" sends students here to log in first, then back to the rider page
+const next = new URLSearchParams(location.search).get("next") === "riders" ? "riders.html" : "";
+let busy = false;
+
 getStore().then((store) => {
   let stopProfile = null, stopRes = null;
 
@@ -58,6 +62,7 @@ getStore().then((store) => {
     if (stopRes) { stopRes(); stopRes = null; }
     if (!user) { $("#profile-box").hidden = true; $("#auth-box").hidden = false; return; }
     if (user.isStaff) { location.replace("staff.html"); return; }
+    if (next && !busy) { location.replace(next); return; }
     $("#auth-box").hidden = true; $("#profile-box").hidden = false;
     $("#p-email").textContent = user.email;
     stopRes = store.onMyReservations(user.uid, renderMyRes);
@@ -75,9 +80,10 @@ getStore().then((store) => {
     const email = $("#l-email").value.trim(); const pw = $("#l-password").value;
     if (!email || !pw) { err.textContent = "Please enter your email and password."; err.hidden = false; return; }
     const btn = $("#c-login-btn"); btn.disabled = true; btn.textContent = "Logging in…";
-    try { await store.login(email, pw); $("#l-password").value = ""; }
+    busy = true;
+    try { await store.login(email, pw); $("#l-password").value = ""; if (next) { location.replace(next); return; } }
     catch (ex) { err.textContent = authMessage(ex, "Wrong email or password. Please try again."); err.hidden = false; $("#l-password").value = ""; }
-    finally { btn.disabled = false; btn.textContent = "Log in"; }
+    finally { busy = false; btn.disabled = false; btn.textContent = "Log in"; }
   });
 
   $("#c-signup-form").addEventListener("submit", async (e) => {
@@ -92,9 +98,10 @@ getStore().then((store) => {
     const problem = validateCustomer(data);
     if (problem) { err.textContent = problem; err.hidden = false; return; }
     const btn = $("#c-signup-btn"); btn.disabled = true; btn.textContent = "Creating…";
-    try { await store.signUp(data); $("#c-signup-form").reset(); }
+    busy = true;
+    try { await store.signUp(data); $("#c-signup-form").reset(); if (next) { location.replace(next); return; } }
     catch (ex) { err.textContent = authMessage(ex, "Couldn't create your account. Please try again."); err.hidden = false; }
-    finally { btn.disabled = false; btn.textContent = "Create account"; }
+    finally { busy = false; btn.disabled = false; btn.textContent = "Create account"; }
   });
 
   $("#c-logout").addEventListener("click", async () => { setCart({}); await store.logout(); showTab("login"); });

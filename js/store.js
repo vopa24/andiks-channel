@@ -85,6 +85,12 @@ export function validateOrder({ type, address }) {
 export const RES_STATES = ["pending", "accepted", "rejected", "collected", "notcollected", "cancelled"];
 function resError(msg) { const e = new Error(msg); e.code = "reservation/" + msg; e.userMessage = msg; return e; }
 const RIDER_STATES = ["pending", "approved", "rejected"];
+// S3-01: the rider profile made when staff approve a rider. Starts Unavailable with no trips.
+function newRiderProfile(req, now) {
+  return { name: req.name, phone: req.phone, available: false, trips: 0, tripsDate: "", lastTripAt: 0, updatedAt: now };
+}
+// S3-01: trips today (the count restarts every day)
+export function tripsToday(rider) { return rider && rider.tripsDate === todayKey() ? rider.trips || 0 : 0; }
 
 /* ---------------- Demo mode (localStorage) ---------------- */
 function demoStore() {
@@ -188,20 +194,32 @@ function demoStore() {
     onProfile(uid, cb) {
       return sub(() => { const c = (load().customers || {})[uid]; cb(c ? { name: c.name, phone: c.phone, email: c.email, createdAt: c.createdAt } : null); });
     },
-    // Rider verification (US10)
-    async submitRiderRequest({ name, matric, phone, photo }) {
+    // Rider verification (US10). Sprint 3: the request belongs to the logged-in account (id = the account's uid)
+    async submitRiderRequest(uid, { name, matric, phone, photo }) {
       const d = load(); d.riders = d.riders || {};
-      const id = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      d.riders[id] = { name, matric, phone, photo, status: "pending", createdAt: Date.now() }; save(d);
-      return id;
+      const old = d.riders[uid];
+      if (old && old.status !== "rejected") throw resError("You already sent a request.");
+      d.riders[uid] = { uid, name, matric, phone, photo, status: "pending", createdAt: Date.now() }; save(d);
+      return uid;
     },
     onRiderStatus(id, cb) { return sub(() => { const r = (load().riders || {})[id]; cb(r ? r.status : null); }); },
     onRiderRequests(cb) { return sub(() => cb(Object.entries(load().riders || {}).map(([id, v]) => ({ id, ...v })))); },
+    // Approving a rider who has an account also creates their rider profile (S3-01), starting as Unavailable
     async setRiderStatus(id, status) {
-      const d = load(); if (!d.riders || !d.riders[id] || !RIDER_STATES.includes(status)) return;
-      d.riders[id].status = status; save(d);
+      const d = load(); const r = (d.riders || {})[id]; if (!r || !RIDER_STATES.includes(status)) return;
+      r.status = status; d.riderProfiles = d.riderProfiles || {};
+      if (status === "approved" && r.uid) d.riderProfiles[id] = newRiderProfile(r, Date.now());
+      else delete d.riderProfiles[id];
+      save(d);
     },
-    async deleteRiderRequest(id) { const d = load(); if (d.riders) { delete d.riders[id]; save(d); } },
+    async deleteRiderRequest(id) { const d = load(); if (d.riders) delete d.riders[id]; if (d.riderProfiles) delete d.riderProfiles[id]; save(d); },
+    // S3-01 (owner 8 Dec): an approved rider shows if they are available
+    onMyRider(uid, cb) { return sub(() => { const p = (load().riderProfiles || {})[uid]; cb(p ? { id: uid, ...p } : null); }); },
+    async setAvailable(uid, available) {
+      const d = load(); const p = (d.riderProfiles || {})[uid]; if (!p) throw resError("You are not an approved rider.");
+      p.available = !!available; p.updatedAt = Date.now(); save(d);
+    },
+    onRiders(cb) { return sub(() => cb(Object.entries(load().riderProfiles || {}).map(([id, v]) => ({ id, ...v })))); },
     // Suggestions and feedback (owner feedback 8 Dec)
     async sendFeedback({ text, name }) {
       const d = load(); d.feedback = d.feedback || {};
@@ -353,13 +371,13 @@ async function firebaseStore() {
     },
     // Rider verification (US10). The request (with the matric card photo) can only be read by staff.
     // The rider only reads a small status document, so the photo is never public.
-    async submitRiderRequest({ name, matric, phone, photo }) {
-      const ref = F.doc(F.collection(db, "riderRequests"));
+    // Sprint 3: the rider must be logged in, and both documents use the account's uid as their id.
+    async submitRiderRequest(uid, { name, matric, phone, photo }) {
       const batch = F.writeBatch(db);
-      batch.set(ref, { name, matric, phone, photo, status: "pending", createdAt: F.serverTimestamp() });
-      batch.set(F.doc(db, "riderStatus", ref.id), { status: "pending" });
+      batch.set(F.doc(db, "riderRequests", uid), { uid, name, matric, phone, photo, status: "pending", createdAt: F.serverTimestamp() });
+      batch.set(F.doc(db, "riderStatus", uid), { status: "pending" });
       await batch.commit();
-      return ref.id;
+      return uid;
     },
     onRiderStatus(id, cb) {
       return F.onSnapshot(F.doc(db, "riderStatus", id), (s) => cb(s.exists() ? s.data().status : null), () => cb(null));
@@ -367,18 +385,33 @@ async function firebaseStore() {
     onRiderRequests(cb) {
       return F.onSnapshot(F.collection(db, "riderRequests"), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt) }))), () => cb([]));
     },
-    async setRiderStatus(id, status) {
+    // Approving a rider who has an account also creates their rider profile (S3-01), starting as Unavailable.
+    // Rejecting removes the profile, so a rejected rider can never be given a delivery.
+    async setRiderStatus(id, status, req) {
       if (!RIDER_STATES.includes(status)) return;
       const batch = F.writeBatch(db);
       batch.update(F.doc(db, "riderRequests", id), { status });
       batch.set(F.doc(db, "riderStatus", id), { status });
+      if (status === "approved" && req && req.uid) batch.set(F.doc(db, "riders", id), { ...newRiderProfile(req, 0), updatedAt: F.serverTimestamp() });
+      if (status !== "approved") batch.delete(F.doc(db, "riders", id));
       await batch.commit();
     },
     async deleteRiderRequest(id) {
       const batch = F.writeBatch(db);
       batch.delete(F.doc(db, "riderRequests", id));
       batch.delete(F.doc(db, "riderStatus", id));
+      batch.delete(F.doc(db, "riders", id));
       await batch.commit();
+    },
+    // S3-01 (owner 8 Dec): an approved rider shows if they are available. Only they can change it (database rules).
+    onMyRider(uid, cb) {
+      return F.onSnapshot(F.doc(db, "riders", uid), (s) => cb(s.exists() ? { id: s.id, ...s.data(), updatedAt: ms(s.data().updatedAt) } : null), () => cb(null));
+    },
+    async setAvailable(uid, available) {
+      await F.updateDoc(F.doc(db, "riders", uid), { available: !!available, updatedAt: F.serverTimestamp() });
+    },
+    onRiders(cb) {
+      return F.onSnapshot(F.collection(db, "riders"), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data(), updatedAt: ms(d.data().updatedAt) }))), () => cb([]));
     },
     // Suggestions and feedback (owner feedback 8 Dec). Anyone can send; only staff can read or delete.
     async sendFeedback({ text, name }) {
