@@ -123,6 +123,14 @@
           <input id="ed-price" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 6.50">
         </div>
       </div>
+      <!-- S3-02 (owner 8 Dec): not all food can be delivered -->
+      <div class="deliver-wrap">
+        <span class="ed-label">Delivery</span>
+        <div class="order-pick" id="ed-deliver" role="radiogroup" aria-label="Can this food be delivered?">
+          <button type="button" class="order-btn" data-pickup="0" role="radio"><b>Can be delivered</b><span>Pick up or delivery</span></button>
+          <button type="button" class="order-btn" data-pickup="1" role="radio"><b>Pick up only</b><span>Not delivered</span></button>
+        </div>
+      </div>
       <label for="ed-desc" class="ed-label">Description (ingredients, taste, spicy or not)</label>
       <textarea id="ed-desc" maxlength="300" rows="4" placeholder="e.g. Fried chicken with buttermilk sauce, rice and egg. A bit spicy."></textarea>
       <p class="ed-count" id="ed-count">0 / 300</p>

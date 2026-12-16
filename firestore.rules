@@ -32,7 +32,8 @@ service cloud.firestore {
         && (!('photo' in request.resource.data) || (request.resource.data.photo is string && request.resource.data.photo.size() <= 300000))
         && (!('desc' in request.resource.data) || (request.resource.data.desc is string && request.resource.data.desc.size() <= 300))
         && (!('category' in request.resource.data) || request.resource.data.category in ['daily', 'dessert', 'drinks', 'instant', 'bouquet'])
-        && (!('price' in request.resource.data) || (request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 999));
+        && (!('price' in request.resource.data) || (request.resource.data.price is number && request.resource.data.price >= 0 && request.resource.data.price <= 999))
+        && (!('pickupOnly' in request.resource.data) || request.resource.data.pickupOnly is bool);
       allow delete: if isStaff();
     }
 

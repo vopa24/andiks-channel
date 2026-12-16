@@ -44,7 +44,8 @@ function renderToday(items) {
         ${it.stock <= 0 ? `<span class="pill pill-out">Sold out</span>` : ""}
         <span class="pill ${catOf(it) === "daily" ? "pill-daily" : "pill-dessert"}">${CATEGORIES[catOf(it)]}</span>
         <span class="price-tag ${typeof it.price === "number" ? "" : "no-price"}">${typeof it.price === "number" ? rm(it.price) : "No price"}</span>
-        <button class="link-btn" data-act="edit">Edit price, category, photo, description</button>
+        ${it.pickupOnly ? `<span class="pill pill-pickup">Pick up only</span>` : ""}
+        <button class="link-btn" data-act="edit">Edit price, category, delivery, photo, description</button>
       </div>
       <div class="stepper">
         <button class="step" data-act="dec" aria-label="Decrease stock of ${esc(it.name)}">−</button>
@@ -130,7 +131,12 @@ function renderRiders(list) {
 }
 
 // Food photo and description editor
-let editId = null, editPhoto = "", editCat = "daily";
+let editId = null, editPhoto = "", editCat = "daily", editPickupOnly = false;
+// S3-02: delivery choice in the editor
+function setEditPickup(v) {
+  editPickupOnly = !!v;
+  document.querySelectorAll("#ed-deliver .order-btn").forEach((b) => { const on = (b.dataset.pickup === "1") === editPickupOnly; b.classList.toggle("active", on); b.setAttribute("aria-checked", on); });
+}
 function setEditCat(c) {
   editCat = c;
   document.querySelectorAll("#ed-cat .cat-btn").forEach((b) => { const on = b.dataset.cat === c; b.classList.toggle("active", on); b.setAttribute("aria-checked", on); });
@@ -139,12 +145,14 @@ function openEditor(id) {
   const it = allItems.find((i) => i.id === id) || todayItems.find((i) => i.id === id); if (!it) return;
   editId = id; editPhoto = it.photo || "";
   setEditCat(catOf(it));
+  setEditPickup(it.pickupOnly);
   $("#ed-price").value = typeof it.price === "number" ? it.price.toFixed(2) : "";
   $("#ed-title").textContent = it.name;
   $("#ed-desc").value = it.desc || ""; $("#ed-count").textContent = `${($("#ed-desc").value).length} / 300`;
   $("#ed-error").hidden = true;
   showEditPic(it.name);
   $("#edit-sheet").hidden = false; document.body.classList.add("no-scroll");
+  $("#edit-form").scrollTop = 0; // always open at the top (photo first)
 }
 function showEditPic(name) {
   $("#ed-pic").innerHTML = foodPic({ name: name || $("#ed-title").textContent, photo: editPhoto }, "big");
@@ -230,6 +238,7 @@ getStore().then((s) => {
   });
   $("#ed-remove").addEventListener("click", () => { editPhoto = ""; showEditPic(); });
   $("#ed-cat").addEventListener("click", (e) => { const b = e.target.closest(".cat-btn"); if (b) setEditCat(b.dataset.cat); });
+  $("#ed-deliver").addEventListener("click", (e) => { const b = e.target.closest(".order-btn"); if (b) setEditPickup(b.dataset.pickup === "1"); });
   $("#ed-desc").addEventListener("input", () => { $("#ed-count").textContent = `${$("#ed-desc").value.length} / 300`; });
   $("#ed-close").addEventListener("click", closeEditor);
   $("#edit-sheet").addEventListener("click", (e) => { if (e.target.id === "edit-sheet") closeEditor(); });
@@ -242,7 +251,7 @@ getStore().then((s) => {
     const it = allItems.find((i) => i.id === editId) || todayItems.find((i) => i.id === editId);
     const onMenu = !!it && (it.onMenuDate === todayKey() || it.onMenuDate === ALWAYS);
     const btn = $("#ed-save"); btn.disabled = true; btn.textContent = "Saving…";
-    try { await store.setItemDetails(editId, { ...data, price: toPrice(priceRaw), category: editCat, onMenu }); toast("Food details saved"); closeEditor(); }
+    try { await store.setItemDetails(editId, { ...data, price: toPrice(priceRaw), category: editCat, onMenu, pickupOnly: editPickupOnly }); toast("Food details saved"); closeEditor(); }
     catch (ex) { $("#ed-error").textContent = "Couldn't save. Check your connection."; $("#ed-error").hidden = false; }
     finally { btn.disabled = false; btn.textContent = "Save"; }
   });

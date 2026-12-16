@@ -89,6 +89,9 @@ const RIDER_STATES = ["pending", "approved", "rejected"];
 function newRiderProfile(req, now) {
   return { name: req.name, phone: req.phone, available: false, trips: 0, tripsDate: "", lastTripAt: 0, updatedAt: now };
 }
+// S3-02 (owner 8 Dec): some food can only be picked up. Staff cannot accept it as a delivery.
+export function isPickupOnly(item) { return !!(item && item.pickupOnly); }
+function pickupOnlyMsg(name) { return `${name} can only be picked up, not delivered. Reject it, or ask the student to order pick-up.`; }
 // S3-01: trips today (the count restarts every day)
 export function tripsToday(rider) { return rider && rider.tripsDate === todayKey() ? rider.trips || 0 : 0; }
 
@@ -229,10 +232,10 @@ function demoStore() {
     onFeedback(cb) { return sub(() => cb(Object.entries(load().feedback || {}).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.createdAt - a.createdAt))); },
     async deleteFeedback(id) { const d = load(); if (d.feedback) { delete d.feedback[id]; save(d); } },
     // Food photo and description
-    async setItemDetails(id, { photo, desc, price, category }) {
+    async setItemDetails(id, { photo, desc, price, category, pickupOnly }) {
       const d = load(); const it = d.items[id]; if (!it) return;
       const onMenu = it.onMenuDate === todayKey() || it.onMenuDate === ALWAYS;
-      const next = { ...it, photo: photo || "", desc: desc || "", category: category || catOf(it), updatedAt: Date.now() };
+      const next = { ...it, photo: photo || "", desc: desc || "", category: category || catOf(it), pickupOnly: !!pickupOnly, updatedAt: Date.now() };
       if (price === null) delete next.price; else next.price = price;
       if (onMenu) next.onMenuDate = menuDateFor(next.category);
       d.items[id] = next; save(d);
@@ -257,6 +260,7 @@ function demoStore() {
         for (const it of r.items) {
           const item = d.items[it.id];
           if (!item || item.stock < it.qty) throw resError(`Not enough ${it.name} left. Reject it or update the stock first.`);
+          if (r.type === "delivery" && item.pickupOnly) throw resError(pickupOnlyMsg(it.name));
         }
         r.items.forEach((it) => { d.items[it.id].stock -= it.qty; d.items[it.id].updatedAt = Date.now(); });
       }
@@ -322,8 +326,8 @@ async function firebaseStore() {
       });
     },
     // Food photo and description (public, students see them)
-    async setItemDetails(id, { photo, desc, price, category, onMenu }) {
-      const data = { photo: photo || "", desc: desc || "", price: price === null ? F.deleteField() : price, updatedAt: F.serverTimestamp() };
+    async setItemDetails(id, { photo, desc, price, category, onMenu, pickupOnly }) {
+      const data = { photo: photo || "", desc: desc || "", price: price === null ? F.deleteField() : price, pickupOnly: !!pickupOnly, updatedAt: F.serverTimestamp() };
       if (category) { data.category = category; if (onMenu) data.onMenuDate = menuDateFor(category); }
       await F.updateDoc(F.doc(db, "items", id), data);
     },
@@ -357,6 +361,7 @@ async function firebaseStore() {
           for (const ref of refs) snaps.push(await tx.get(ref));
           if (take) snaps.forEach((sn, i) => {
             if (!sn.exists() || sn.data().stock < r.items[i].qty) throw resError(`Not enough ${r.items[i].name} left. Reject it or update the stock first.`);
+            if (r.type === "delivery" && sn.data().pickupOnly) throw resError(pickupOnlyMsg(r.items[i].name));
           });
           snaps.forEach((sn, i) => {
             if (!sn.exists()) return;

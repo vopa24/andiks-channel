@@ -40,7 +40,10 @@ Goal: delivery orders reach students through riders, given out fairly (owner fee
 
 | Card | Change | Where |
 |---|---|---|
+| S3-02 | Staff mark each food "Can be delivered" or "Pick up only". If the cart has pick-up-only food, Delivery is turned off with the reason. Staff cannot accept a delivery that has pick-up-only food. Rules: `pickupOnly` must be true/false | `staff.html` editor, `js/cart.js`, `js/store.js`, `firestore.rules` (`items`) |
 | S3-01 | Riders register with their student account (log in first). Staff approval makes a rider profile. An approved rider switches Available / Unavailable; staff see who is available and their trips today. Rules: only the rider can switch their own status, and only staff change trips | `riders.html`, `js/riders.js`, `staff.html`, `firestore.rules` (`riders`) |
+
+Fix found while testing S3-02 (was already in Sprint 2): on small phones (iPhone SE) the food editor's photo box was squashed under the buttons. The sheet now keeps each part at its full height and opens at the top.
 
 Note: rider requests sent before Sprint 3 have no account, so those riders need to register again.
 

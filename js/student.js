@@ -111,7 +111,7 @@ function renderMenu(items) {
 }
 
 // Food details sheet: photo, description, and add to cart
-function openSheet(id) { openId = id; renderSheet(); $("#food-sheet").hidden = false; document.body.classList.add("no-scroll"); }
+function openSheet(id) { openId = id; renderSheet(); $("#food-sheet").hidden = false; document.body.classList.add("no-scroll"); const sh = $("#food-sheet .sheet"); if (sh) sh.scrollTop = 0; }
 function closeSheet() { openId = null; $("#food-sheet").hidden = true; document.body.classList.remove("no-scroll"); }
 let pickQty = 1;
 function renderSheet() {

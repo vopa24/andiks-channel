@@ -1,5 +1,5 @@
 // Cart and reservation: the customer reserves food, then picks it up or gets it delivered (Sprint 2, US07/US08)
-import { getStore, todayKey, rm, validateOrder, cleanName } from "./store.js";
+import { getStore, todayKey, rm, validateOrder, cleanName, isPickupOnly } from "./store.js";
 import { CAFE, DELIVERY_FEE } from "./firebase-config.js";
 import { $, esc, demoBanner, registerSW, getCart, setCart, cartCount, foodPic, toast } from "./ui.js";
 
@@ -47,6 +47,16 @@ function render() {
 
   const lines = cartLines();
   const n = cartCount();
+
+  // S3-02 (owner 8 Dec): if any food can only be picked up, delivery is not possible for this cart
+  const pickupOnly = lines.filter((l) => l.ok && isPickupOnly(l.it)).map((l) => l.it.name);
+  const delBtn = document.querySelector('.order-btn[data-type="delivery"]');
+  delBtn.disabled = pickupOnly.length > 0;
+  $("#no-delivery").hidden = !pickupOnly.length;
+  if (pickupOnly.length) {
+    $("#no-delivery").textContent = `Delivery is not available: ${pickupOnly.join(", ")} can only be picked up at the cafe.`;
+    if (orderType === "delivery") { setType("pickup"); return; }
+  }
   $("#cart-count").textContent = n ? `${n} item${n > 1 ? "s" : ""}` : "";
   const list = $("#cart-list");
   if (!lines.length) {
@@ -61,7 +71,7 @@ function render() {
       <div class="cart-pic">${l.it ? foodPic(l.it) : ""}</div>
       <div class="cart-info">
         <span class="cart-name">${esc(name)}</span>
-        <span class="cart-meta">${l.ok ? `${typeof l.it.price === "number" ? rm(l.it.price) + " each · " : ""}${l.it.stock} left today` : "Not available, remove it"}</span>
+        <span class="cart-meta">${l.ok ? `${typeof l.it.price === "number" ? rm(l.it.price) + " each · " : ""}${l.it.stock} left today${isPickupOnly(l.it) ? " · Pick up only" : ""}` : "Not available, remove it"}</span>
       </div>
       <div class="stepper sm-step">
         <button class="step" data-act="dec" aria-label="Less" ${l.ok ? "" : "disabled"}>−</button>
@@ -134,4 +144,4 @@ $("#reserve-btn").addEventListener("click", async () => {
   } finally { sending = false; render(); }
 });
 
-document.querySelectorAll(".order-btn").forEach((b) => b.addEventListener("click", () => setType(b.dataset.type)));
+document.querySelectorAll(".order-btn").forEach((b) => b.addEventListener("click", () => { if (!b.disabled) setType(b.dataset.type); }));

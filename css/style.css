@@ -283,7 +283,7 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 /* Bottom sheet (food details, editor) */
 .no-scroll { overflow: hidden; }
 .sheet-back { position: fixed; inset: 0; z-index: 55; background: rgba(20, 28, 50, .55); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { position: relative; width: min(100%, 520px); max-height: 92vh; overflow-y: auto; background: var(--white); border-radius: 26px 26px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); display: grid; gap: 10px; animation: up .22s ease-out; }
+.sheet { position: relative; width: min(100%, 520px); max-height: 92vh; overflow-y: auto; background: var(--white); border-radius: 26px 26px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); display: grid; grid-auto-rows: max-content; gap: 10px; animation: up .22s ease-out; }
 @keyframes up { from { transform: translateY(30px); opacity: .5; } to { transform: none; opacity: 1; } }
 @media (min-width: 560px) { .sheet-back { align-items: center; } .sheet { border-radius: 26px; } }
 .sheet-close { position: absolute; right: 14px; top: 14px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--cream); color: var(--navy-dark); font-size: 1rem; font-weight: 800; cursor: pointer; z-index: 1; }
@@ -464,3 +464,10 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .duty-row .rider-info { min-width: 0; }
 .duty-pill-on { background: var(--forest-soft); color: var(--forest); }
 .duty-pill-off { background: #F3F4F6; color: var(--muted); }
+
+/* Sprint 3 (S3-02): pick up only food */
+.pill-pickup { background: var(--red-soft); color: #B91C1C; }
+.deliver-wrap { margin: 4px 0 2px; }
+.deliver-wrap .order-pick { margin-top: 6px; }
+.order-btn:disabled { opacity: .45; cursor: not-allowed; }
+.no-delivery { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--red-soft); color: #B91C1C; font-size: .85rem; font-weight: 700; }
