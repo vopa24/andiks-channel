@@ -1,7 +1,7 @@
 // US10: a student registers as a rider and is verified by cafe staff (matric card photo)
 // Sprint 3: the rider uses their student account, and an approved rider shows if they are available (S3-01)
-import { getStore, cleanName, validateRider, tripsToday } from "./store.js";
-import { $, demoBanner, registerSW, toast } from "./ui.js";
+import { getStore, cleanName, validateRider, tripsToday, todayKey, rm } from "./store.js";
+import { $, demoBanner, registerSW, toast, esc } from "./ui.js";
 
 demoBanner();
 registerSW();
@@ -66,9 +66,30 @@ function renderDuty(p) {
   $("#duty-trips").textContent = `Trips today: ${n}`;
 }
 
+// S3-03 (US11): the rider's deliveries. Active ones first, with the next step button.
+let jobs = [];
+function renderJobs(list) {
+  jobs = list;
+  const box = $("#job-list");
+  const active = list.filter((r) => r.status === "accepted" && (r.delivery === "assigned" || r.delivery === "pickedup"))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  const doneToday = list.filter((r) => r.delivery === "delivered" && todayKey(new Date(r.updatedAt || r.createdAt || 0)) === todayKey()).length;
+  const head = `<p class="hint">Delivered today: ${doneToday}</p>`;
+  if (!active.length) { box.innerHTML = `<p class="sub">No delivery for you right now.</p>${head}`; return; }
+  box.innerHTML = active.map((r) => `
+    <div class="job-card" data-id="${esc(r.id)}">
+      <span class="pill ${r.delivery === "pickedup" ? "pill-ok" : "pill-wait"}">${r.delivery === "pickedup" ? "Step 2: take it to the student" : "Step 1: collect it at the cafe"}</span>
+      <span class="job-to">Deliver to ${esc(r.address || "")}</span>
+      <span class="job-who">${esc(r.name || "")} · <a href="tel:${esc(r.phone || "")}">${esc(r.phone || "")}</a></span>
+      <ul class="res-items">${(r.items || []).map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
+      ${typeof r.total === "number" ? `<span class="res-total">Collect ${rm(r.total)} from the student</span>` : ""}
+      <button class="btn btn-primary" data-act="next">${r.delivery === "assigned" ? "I picked it up" : "Delivered"}</button>
+    </div>`).join("") + head;
+}
+
 getStore().then((store) => {
-  let user = null, stopStatus = null, stopRider = null, prefilled = false;
-  const stopAll = () => { if (stopStatus) stopStatus(); if (stopRider) stopRider(); stopStatus = stopRider = null; };
+  let user = null, stopStatus = null, stopRider = null, stopJobs = null, prefilled = false;
+  const stopAll = () => { if (stopStatus) stopStatus(); if (stopRider) stopRider(); if (stopJobs) stopJobs(); stopStatus = stopRider = stopJobs = null; };
 
   function showForm() {
     show("#rider-form");
@@ -86,11 +107,12 @@ getStore().then((store) => {
     if (!u) { show("#rider-login"); return; }
     if (u.isStaff) { show("#rider-staff"); return; }
     stopStatus = store.onRiderStatus(u.uid, (status) => {
-      if (stopRider && status !== "approved") { stopRider(); stopRider = null; }
+      if (stopRider && status !== "approved") { stopRider(); stopRider = null; if (stopJobs) { stopJobs(); stopJobs = null; } }
       if (!status) { showForm(); return; }
       if (status === "approved") {
         show("#rider-duty");
         if (!stopRider) stopRider = store.onMyRider(u.uid, renderDuty);
+        if (!stopJobs) stopJobs = store.onRiderJobs(u.uid, renderJobs);
         return;
       }
       showResult(status);
@@ -135,6 +157,15 @@ getStore().then((store) => {
     photoData = "";
     $("#rider-form").reset(); $("#r-preview").hidden = true; $("#r-photo-btn").textContent = "Take or choose a photo";
     prefilled = false; showForm();
+  });
+
+  // S3-03: I picked it up -> Delivered
+  $("#job-list").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-act=next]"); if (!b || !user) return;
+    const id = b.closest(".job-card").dataset.id; const job = jobs.find((j) => j.id === id); if (!job) return;
+    b.disabled = true;
+    try { await store.setDelivery(id, user.uid, job.delivery); toast(job.delivery === "assigned" ? "Picked up. Now deliver it." : "Delivered. Thank you!"); }
+    catch (ex) { toast(ex.userMessage || "Couldn't save. Check your connection and try again.", "err"); b.disabled = false; }
   });
 
   // S3-01: switch available / unavailable

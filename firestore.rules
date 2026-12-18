@@ -74,16 +74,34 @@ service cloud.firestore {
         && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 20
         && request.resource.data.count is int
         && request.resource.data.count > 0 && request.resource.data.count <= 50;
+      // S3-03: the rider given this delivery can read it too
       allow read: if request.auth != null
-        && (resource.data.uid == request.auth.uid || isStaff());
+        && (resource.data.uid == request.auth.uid || isStaff()
+          || resource.data.get('riderUid', '') == request.auth.uid);
+      // Staff: status, and (S3-04) the rider given the delivery
       allow update: if (isStaff()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-          && request.resource.data.status in ['pending', 'accepted', 'rejected', 'collected', 'notcollected', 'cancelled'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt', 'delivery', 'riderUid', 'riderName', 'riderPhone'])
+          && request.resource.data.status in ['pending', 'accepted', 'rejected', 'collected', 'notcollected', 'cancelled']
+          && (!('delivery' in request.resource.data) || request.resource.data.delivery in ['waiting', 'assigned', 'pickedup', 'delivered']))
+        // Customer: cancel while still pending
         || (request.auth != null
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'pending'
           && request.resource.data.status == 'cancelled'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']))
+        // S3-03 (US11): only the assigned rider moves it on, one step at a time:
+        // assigned -> pickedup, then pickedup -> delivered (which also marks it collected)
+        || (request.auth != null
+          && resource.data.get('riderUid', '') == request.auth.uid
+          && resource.data.status == 'accepted'
+          && request.resource.data.updatedAt == request.time
+          && ((resource.data.get('delivery', '') == 'assigned'
+                && request.resource.data.delivery == 'pickedup'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['delivery', 'updatedAt']))
+            || (resource.data.get('delivery', '') == 'pickedup'
+                && request.resource.data.delivery == 'delivered'
+                && request.resource.data.status == 'collected'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['delivery', 'status', 'updatedAt']))));
     }
 
     // Rider verification (US10): a logged-in student sends one request with a matric card photo.

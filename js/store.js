@@ -92,10 +92,38 @@ function newRiderProfile(req, now) {
 // S3-02 (owner 8 Dec): some food can only be picked up. Staff cannot accept it as a delivery.
 export function isPickupOnly(item) { return !!(item && item.pickupOnly); }
 function pickupOnlyMsg(name) { return `${name} can only be picked up, not delivered. Reject it, or ask the student to order pick-up.`; }
+// S3-04 (owner 8 Dec): fair automatic rider assignment.
+// Only Available riders. Fewest trips today goes first. If equal, the rider who waited longest since their last trip.
+export function pickRider(riders, today = todayKey()) {
+  const trips = (r) => (r.tripsDate === today ? r.trips || 0 : 0);
+  const list = riders.filter((r) => r && r.available === true);
+  list.sort((a, b) => (trips(a) - trips(b)) || ((a.lastTripAt || 0) - (b.lastTripAt || 0)) || String(a.id).localeCompare(String(b.id)));
+  return list[0] || null;
+}
+// What a delivery order should look like after the fair pick (or "waiting" when nobody is available)
+function assignment(rider, now, today = todayKey()) {
+  if (!rider) return { res: { delivery: "waiting" }, rider: null };
+  return {
+    res: { delivery: "assigned", riderUid: rider.id, riderName: rider.name, riderPhone: rider.phone },
+    rider: { trips: (rider.tripsDate === today ? rider.trips || 0 : 0) + 1, tripsDate: today, lastTripAt: now }
+  };
+}
+// S3-03 (US11): the rider moves the order on: assigned -> pickedup -> delivered (delivered also means collected)
+export const DELIVERY_NEXT = { assigned: "pickedup", pickedup: "delivered" };
 // S3-01: trips today (the count restarts every day)
 export function tripsToday(rider) { return rider && rider.tripsDate === todayKey() ? rider.trips || 0 : 0; }
 
 /* ---------------- Demo mode (localStorage) ---------------- */
+// Demo mode: give a delivery to a rider fairly (S3-04)
+function demoAssign(d, r) {
+  const profiles = d.riderProfiles || {};
+  const pick = pickRider(Object.entries(profiles).map(([id, v]) => ({ id, ...v })));
+  const a = assignment(pick, Date.now());
+  Object.assign(r, a.res);
+  if (pick) Object.assign(profiles[pick.id], a.rider, { updatedAt: Date.now() });
+  return pick ? { riderName: pick.name } : { waiting: true };
+}
+
 function demoStore() {
   const KEY = "andiks-demo-v1";
   const AUTH = "andiks-demo-auth";
@@ -267,7 +295,25 @@ function demoStore() {
       if (status === "notcollected" && r.status === "accepted") {
         r.items.forEach((it) => { if (d.items[it.id]) { d.items[it.id].stock += it.qty; d.items[it.id].updatedAt = Date.now(); } });
       }
+      let result = {};
+      if (status === "accepted" && r.status === "pending" && r.type === "delivery") result = demoAssign(d, r);
       r.status = status; r.updatedAt = Date.now(); save(d);
+      return result;
+    },
+    // S3-04: try again for a delivery that is waiting for a rider
+    async findRider(id) {
+      const d = load(); const r = (d.reservations || {})[id];
+      if (!r || r.status !== "accepted" || r.type !== "delivery" || r.delivery !== "waiting") throw resError("This order doesn't need a rider now.");
+      const out = demoAssign(d, r); r.updatedAt = Date.now(); save(d);
+      return out;
+    },
+    // S3-03 (US11): deliveries given to this rider
+    onRiderJobs(uid, cb) { return sub(() => cb(Object.entries(load().reservations || {}).filter(([, v]) => v.riderUid === uid).map(([id, v]) => ({ id, ...v })))); },
+    async setDelivery(id, uid) {
+      const d = load(); const r = (d.reservations || {})[id];
+      if (!r || r.riderUid !== uid || r.status !== "accepted" || !DELIVERY_NEXT[r.delivery]) throw resError("This delivery can't be updated now.");
+      r.delivery = DELIVERY_NEXT[r.delivery]; if (r.delivery === "delivered") r.status = "collected";
+      r.updatedAt = Date.now(); save(d);
     },
     async cancelReservation(id) {
       const d = load(); const r = (d.reservations || {})[id];
@@ -294,6 +340,11 @@ async function firebaseStore() {
   const ms = (ts) => (ts && ts.toMillis ? ts.toMillis() : (typeof ts === "number" ? ts : Date.now()));
   const mapDoc = (s) => ({ id: s.id, ...s.data(), updatedAt: ms(s.data().updatedAt) });
   const mapRes = (d) => ({ id: d.id, ...d.data(), createdAt: ms(d.data().createdAt), updatedAt: ms(d.data().updatedAt) });
+  // S3-04: riders who are Available now (staff only, by the rules)
+  async function availableRiderRefs() {
+    const snap = await F.getDocs(F.query(F.collection(db, "riders"), F.where("available", "==", true)));
+    return snap.docs.map((d) => F.doc(db, "riders", d.id));
+  }
 
   return {
     onStatus(cb) { return F.onSnapshot(statusRef, (s) => cb(s.exists() ? { ...s.data(), updatedAt: ms(s.data().updatedAt) } : null), () => cb(null)); },
@@ -350,26 +401,67 @@ async function firebaseStore() {
     async setReservationStatus(id, status) {
       if (!RES_STATES.includes(status)) return;
       const rRef = F.doc(db, "reservations", id);
-      await F.runTransaction(db, async (tx) => {
+      // S3-04: who is available right now (read again inside the transaction, so the pick uses fresh data)
+      const cands = status === "accepted" ? await availableRiderRefs() : [];
+      return F.runTransaction(db, async (tx) => {
         const rs = await tx.get(rRef); if (!rs.exists()) throw resError("This reservation no longer exists.");
         const r = rs.data();
         const take = status === "accepted" && r.status === "pending";
         const give = status === "notcollected" && r.status === "accepted";
-        if (take || give) {
-          const refs = r.items.map((it) => F.doc(db, "items", it.id));
-          const snaps = [];
-          for (const ref of refs) snaps.push(await tx.get(ref));
-          if (take) snaps.forEach((sn, i) => {
-            if (!sn.exists() || sn.data().stock < r.items[i].qty) throw resError(`Not enough ${r.items[i].name} left. Reject it or update the stock first.`);
-            if (r.type === "delivery" && sn.data().pickupOnly) throw resError(pickupOnlyMsg(r.items[i].name));
-          });
-          snaps.forEach((sn, i) => {
-            if (!sn.exists()) return;
-            tx.update(refs[i], { stock: sn.data().stock + (take ? -r.items[i].qty : r.items[i].qty), updatedAt: F.serverTimestamp() });
-          });
+        // All reads first (Firestore rule for transactions), then all writes
+        const refs = (take || give) ? r.items.map((it) => F.doc(db, "items", it.id)) : [];
+        const snaps = [];
+        for (const ref of refs) snaps.push(await tx.get(ref));
+        const riders = [];
+        if (take && r.type === "delivery") for (const ref of cands) { const sn = await tx.get(ref); if (sn.exists()) riders.push({ id: sn.id, ...sn.data() }); }
+        if (take) snaps.forEach((sn, i) => {
+          if (!sn.exists() || sn.data().stock < r.items[i].qty) throw resError(`Not enough ${r.items[i].name} left. Reject it or update the stock first.`);
+          if (r.type === "delivery" && sn.data().pickupOnly) throw resError(pickupOnlyMsg(r.items[i].name));
+        });
+        snaps.forEach((sn, i) => {
+          if (!sn.exists()) return;
+          tx.update(refs[i], { stock: sn.data().stock + (take ? -r.items[i].qty : r.items[i].qty), updatedAt: F.serverTimestamp() });
+        });
+        let extra = {}, result = {};
+        if (take && r.type === "delivery") {
+          const pick = pickRider(riders);
+          const a = assignment(pick, Date.now());
+          extra = a.res;
+          if (pick) { tx.update(F.doc(db, "riders", pick.id), { ...a.rider, updatedAt: F.serverTimestamp() }); result = { riderName: pick.name }; }
+          else result = { waiting: true };
         }
-        tx.update(rRef, { status, updatedAt: F.serverTimestamp() });
+        tx.update(rRef, { status, ...extra, updatedAt: F.serverTimestamp() });
+        return result;
       });
+    },
+    // S3-04: try again for a delivery that is waiting for a rider
+    async findRider(id) {
+      const rRef = F.doc(db, "reservations", id);
+      const cands = await availableRiderRefs();
+      return F.runTransaction(db, async (tx) => {
+        const rs = await tx.get(rRef);
+        const r = rs.exists() ? rs.data() : null;
+        if (!r || r.status !== "accepted" || r.type !== "delivery" || r.delivery !== "waiting") throw resError("This order doesn't need a rider now.");
+        const riders = [];
+        for (const ref of cands) { const sn = await tx.get(ref); if (sn.exists()) riders.push({ id: sn.id, ...sn.data() }); }
+        const pick = pickRider(riders);
+        if (!pick) return { waiting: true };
+        const a = assignment(pick, Date.now());
+        tx.update(F.doc(db, "riders", pick.id), { ...a.rider, updatedAt: F.serverTimestamp() });
+        tx.update(rRef, { ...a.res, updatedAt: F.serverTimestamp() });
+        return { riderName: pick.name };
+      });
+    },
+    // S3-03 (US11): deliveries given to this rider. The rules only let the rider read their own.
+    onRiderJobs(uid, cb) {
+      const q = F.query(F.collection(db, "reservations"), F.where("riderUid", "==", uid));
+      return F.onSnapshot(q, (snap) => cb(snap.docs.map(mapRes)), () => cb([]));
+    },
+    async setDelivery(id, uid, current) {
+      const next = DELIVERY_NEXT[current]; if (!next) throw resError("This delivery can't be updated now.");
+      const data = { delivery: next, updatedAt: F.serverTimestamp() };
+      if (next === "delivered") data.status = "collected";
+      await F.updateDoc(F.doc(db, "reservations", id), data);
     },
     async cancelReservation(id) {
       await F.updateDoc(F.doc(db, "reservations", id), { status: "cancelled", updatedAt: F.serverTimestamp() });

@@ -40,6 +40,8 @@ Goal: delivery orders reach students through riders, given out fairly (owner fee
 
 | Card | Change | Where |
 |---|---|---|
+| S3-04 | Fair automatic assignment: when staff accept a delivery, the app gives it to an Available rider with the fewest trips today (if equal, the one who waited longest since their last trip). Unavailable riders never get one. If nobody is available, the order waits and staff tap "Find rider" later. Done inside one transaction, so two staff accepting at once can't break the count | `js/store.js` (`pickRider`), `js/staff.js` |
+| S3-03 (US11) | The rider sees their deliveries (student, phone, address, food, amount to collect) and taps "I picked it up" then "Delivered" (delivered also marks it collected). The student sees where the order is and the rider's name and phone; staff see which rider has it. Rules: only the assigned rider can move it, one step at a time, and can't change anything else | `riders.html`, `js/riders.js`, `js/account.js`, `firestore.rules` (`reservations`) |
 | S3-02 | Staff mark each food "Can be delivered" or "Pick up only". If the cart has pick-up-only food, Delivery is turned off with the reason. Staff cannot accept a delivery that has pick-up-only food. Rules: `pickupOnly` must be true/false | `staff.html` editor, `js/cart.js`, `js/store.js`, `firestore.rules` (`items`) |
 | S3-01 | Riders register with their student account (log in first). Staff approval makes a rider profile. An approved rider switches Available / Unavailable; staff see who is available and their trips today. Rules: only the rider can switch their own status, and only staff change trips | `riders.html`, `js/riders.js`, `staff.html`, `firestore.rules` (`riders`) |
 

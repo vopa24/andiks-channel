@@ -175,10 +175,13 @@ function renderReservations(list) {
   if (!list.length) { box.innerHTML = `<p class="muted">No reservations today yet.</p>`; return; }
   box.innerHTML = list.map((r) => {
     const [label, cls] = RES_PILL[r.status] || RES_PILL.pending;
+    const withRider = r.type === "delivery" && r.delivery && r.delivery !== "waiting";
     const actions = r.status === "pending"
       ? `<button class="mini-btn mini-ok" data-act="accepted">Accept</button><button class="mini-btn mini-no" data-act="rejected">Reject</button>`
       : r.status === "accepted"
-        ? `<button class="mini-btn mini-ok" data-act="collected">Collected</button><button class="mini-btn" data-act="notcollected">Not collected</button>`
+        ? (r.delivery === "waiting" ? `<button class="mini-btn mini-ok" data-act="find">Find rider</button>` : "")
+          + (withRider ? "" : `<button class="mini-btn mini-ok" data-act="collected">Collected</button>`)
+          + `<button class="mini-btn" data-act="notcollected">Not collected</button>`
         : "";
     return `
     <div class="res-row ${r.status}" data-id="${esc(r.id)}">
@@ -187,9 +190,23 @@ function renderReservations(list) {
       <span class="order-type ${r.type === "delivery" ? "is-delivery" : ""}">${r.type === "delivery" ? `Delivery to ${esc(r.address || "")}` : "Pick up at the cafe"}</span>
       <ul class="res-items">${(r.items || []).map((i) => `<li>${i.qty} × ${esc(i.name)}${typeof i.price === "number" ? ` <span class="muted-price">${rm(i.price * i.qty)}</span>` : ""}</li>`).join("")}</ul>
       ${typeof r.total === "number" ? `<span class="res-total">Total ${rm(r.total)}${r.fee ? ` (incl. ${rm(r.fee)} delivery)` : ""}</span>` : ""}
+      ${deliveryLine(r)}
       ${actions ? `<div class="rider-actions">${actions}</div>` : ""}
     </div>`;
   }).join("");
+}
+
+// S3-03 / S3-04: which rider has the delivery and where it is
+function deliveryLine(r) {
+  if (r.type !== "delivery" || !r.delivery) return "";
+  const who = r.riderName ? `${esc(r.riderName)} · <a href="tel:${esc(r.riderPhone || "")}">${esc(r.riderPhone || "")}</a>` : "";
+  const text = {
+    waiting: "No rider available yet. Tap Find rider when someone is Available.",
+    assigned: `Rider ${who} · going to pick it up`,
+    pickedup: `Rider ${who} · on the way to the student`,
+    delivered: `Delivered by ${esc(r.riderName || "the rider")}`
+  }[r.delivery];
+  return text ? `<span class="rider-line is-${esc(r.delivery)}">${text}</span>` : "";
 }
 
 async function saveStock(id, value, row) {
@@ -223,8 +240,16 @@ getStore().then((s) => {
     const id = btn.closest(".res-row").dataset.id; const status = btn.dataset.act;
     btn.disabled = true;
     try {
-      await store.setReservationStatus(id, status);
-      toast({ accepted: "Accepted. Stock updated.", rejected: "Reservation rejected", collected: "Marked as collected", notcollected: "Not collected. Stock added back." }[status]);
+      if (status === "find") { // S3-04: try again for a waiting delivery
+        const res = await store.findRider(id);
+        toast(res && res.riderName ? `Rider ${res.riderName} will deliver it` : "Still no rider available. Try again soon.", res && res.riderName ? "ok" : "err");
+        if (!(res && res.riderName)) btn.disabled = false;
+        return;
+      }
+      const res = await store.setReservationStatus(id, status) || {};
+      toast(status === "accepted" && res.riderName ? `Accepted. Rider ${res.riderName} will deliver it.`
+        : status === "accepted" && res.waiting ? "Accepted. No rider is available yet, tap Find rider later."
+        : { accepted: "Accepted. Stock updated.", rejected: "Reservation rejected", collected: "Marked as collected", notcollected: "Not collected. Stock added back." }[status]);
     } catch (ex) { toast(ex.userMessage || "Couldn't save. Check your connection.", "err"); btn.disabled = false; }
   });
 

@@ -22,18 +22,33 @@ const RES_LABEL = {
   rejected: ["Rejected by the cafe", "pill-out"], collected: ["Collected", "pill-done"],
   notcollected: ["Not collected", "pill-out"], cancelled: ["Cancelled by you", "pill-done"]
 };
+// S3-03: delivery orders show where the rider is
+function resLabel(r) {
+  if (r.type === "delivery") {
+    if (r.delivery === "delivered") return ["Delivered", "pill-done"];
+    if (r.status === "accepted") {
+      if (r.delivery === "waiting") return ["Accepted, finding a rider", "pill-ok"];
+      if (r.delivery === "assigned") return ["A rider is getting your food", "pill-ok"];
+      if (r.delivery === "pickedup") return ["On the way to you", "pill-ok"];
+      return ["Accepted", "pill-ok"];
+    }
+  }
+  return RES_LABEL[r.status] || RES_LABEL.pending;
+}
 function renderMyRes(list) {
   const box = $("#my-res");
   if (!list.length) { box.innerHTML = `<p class="sub">No reservations yet. Add food to your cart from the menu.</p>`; return; }
   list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   box.innerHTML = list.slice(0, 10).map((r) => {
-    const [label, cls] = RES_LABEL[r.status] || RES_LABEL.pending;
+    const [label, cls] = resLabel(r);
+    const showRider = r.type === "delivery" && r.riderName && r.status === "accepted";
     return `
     <div class="res-card" data-id="${esc(r.id)}">
       <div class="res-top"><span class="pill ${cls}">${label}</span><span class="res-time">${esc(timeLabel(r.createdAt))}</span></div>
       <span class="order-type ${r.type === "delivery" ? "is-delivery" : ""}">${r.type === "delivery" ? `Delivery to ${esc(r.address || "")}` : "Pick up at the cafe"}</span>
       <ul class="res-items">${r.items.map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
       ${typeof r.total === "number" ? `<span class="res-total">Total ${rm(r.total)}${r.fee ? ` (incl. ${rm(r.fee)} delivery)` : ""}</span>` : ""}
+      ${showRider ? `<span class="rider-line">Your rider: ${esc(r.riderName)} · <a href="tel:${esc(r.riderPhone || "")}">${esc(r.riderPhone || "")}</a></span>` : ""}
       ${r.status === "pending" ? `<button class="mini-btn mini-no" data-act="cancel">Cancel reservation</button>` : ""}
     </div>`;
   }).join("");
