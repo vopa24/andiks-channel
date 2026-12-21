@@ -487,3 +487,5 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .job-card .btn { margin-top: 4px; }
 /* Reservation rows are one column: the action buttons go under the order (they shared the rider list's grid area before) */
 .res-row .rider-actions { grid-area: auto; flex-wrap: wrap; }
+.job-done { opacity: .92; }
+.job-done .job-to { font-size: .95rem; }

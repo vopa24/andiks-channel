@@ -73,9 +73,19 @@ function renderJobs(list) {
   const box = $("#job-list");
   const active = list.filter((r) => r.status === "accepted" && (r.delivery === "assigned" || r.delivery === "pickedup"))
     .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  const doneToday = list.filter((r) => r.delivery === "delivered" && todayKey(new Date(r.updatedAt || r.createdAt || 0)) === todayKey()).length;
+  const done = list.filter((r) => r.delivery === "delivered").sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const doneToday = done.filter((r) => todayKey(new Date(r.updatedAt || r.createdAt || 0)) === todayKey()).length;
   const head = `<p class="hint">Delivered today: ${doneToday}</p>`;
-  if (!active.length) { box.innerHTML = `<p class="sub">No delivery for you right now.</p>${head}`; return; }
+  // Delivery history (asked by Naif, 22 Dec): every delivered order, newest first
+  const history = `<h2 class="duty-h">Delivery history</h2>` + (done.length ? done.map((r) => `
+    <div class="job-card job-done">
+      <span class="pill pill-done">Delivered · ${esc(whenLabel(r.updatedAt || r.createdAt))}</span>
+      <span class="job-to">To ${esc(r.address || "")}</span>
+      <span class="job-who">${esc(r.name || "")} · ${esc(r.phone || "")}</span>
+      <ul class="res-items">${(r.items || []).map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
+      ${typeof r.total === "number" ? `<span class="res-total">Total ${rm(r.total)}</span>` : ""}
+    </div>`).join("") : `<p class="sub">No deliveries yet.</p>`);
+  if (!active.length) { box.innerHTML = `<p class="sub">No delivery for you right now.</p>${head}${history}`; return; }
   box.innerHTML = active.map((r) => `
     <div class="job-card" data-id="${esc(r.id)}">
       <span class="pill ${r.delivery === "pickedup" ? "pill-ok" : "pill-wait"}">${r.delivery === "pickedup" ? "Step 2: take it to the student" : "Step 1: collect it at the cafe"}</span>
@@ -84,7 +94,12 @@ function renderJobs(list) {
       <ul class="res-items">${(r.items || []).map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
       ${typeof r.total === "number" ? `<span class="res-total">Collect ${rm(r.total)} from the student</span>` : ""}
       <button class="btn btn-primary" data-act="next">${r.delivery === "assigned" ? "I picked it up" : "Delivered"}</button>
-    </div>`).join("") + head;
+    </div>`).join("") + head + history;
+}
+function whenLabel(t) {
+  if (!t) return "";
+  const d = new Date(t);
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }
 
 getStore().then((store) => {
