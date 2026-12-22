@@ -70,17 +70,22 @@ const next = new URLSearchParams(location.search).get("next") === "riders" ? "ri
 let busy = false;
 
 getStore().then((store) => {
-  let stopProfile = null, stopRes = null;
+  let stopProfile = null, stopRes = null, stopRider = null;
 
   store.onAuth((user) => {
     if (stopProfile) { stopProfile(); stopProfile = null; }
     if (stopRes) { stopRes(); stopRes = null; }
+    if (stopRider) { stopRider(); stopRider = null; }
     if (!user) { $("#profile-box").hidden = true; $("#auth-box").hidden = false; return; }
     if (user.isStaff) { location.replace("staff.html"); return; }
     if (next && !busy) { location.replace(next); return; }
     $("#auth-box").hidden = true; $("#profile-box").hidden = false;
     $("#p-email").textContent = user.email;
     stopRes = store.onMyReservations(user.uid, renderMyRes);
+    // Rider page button (team testing 22 Dec)
+    stopRider = store.onRiderStatus(user.uid, (st) => {
+      $("#rider-btn").textContent = st === "approved" ? "Open rider page" : st === "pending" ? "Rider request: waiting for approval" : "Become a rider";
+    });
     // The saved details come back from the database every time the customer logs in
     stopProfile = store.onProfile(user.uid, (p) => {
       $("#p-name").textContent = p ? p.name : "Not saved yet";

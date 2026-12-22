@@ -145,6 +145,13 @@ function renderSheet() {
     </div>`;
 }
 
+let stopRider = null;
+function setRiderLinks(status) {
+  const approved = status === "approved";
+  $("#rider-link").textContent = approved ? "Rider page" : status === "pending" ? "Rider request" : "Become a rider";
+  $("#rider-foot-link").textContent = approved ? "Open the rider page" : "Want to be a rider? Register";
+}
+
 getStore().then((store) => {
   // Header and footer change with who is logged in
   store.onAuth((u) => {
@@ -154,6 +161,11 @@ getStore().then((store) => {
     const acc = $("#account-link"); acc.hidden = !u;
     if (u) { acc.textContent = u.isStaff ? "Staff page" : "My account"; acc.href = u.isStaff ? "staff.html" : "account.html"; }
     $("#staff-link").hidden = !!customer; // a logged-in student does not need the staff login
+    // Rider page button (team testing 22 Dec): approved riders go straight to their page
+    if (stopRider) { stopRider(); stopRider = null; }
+    $("#rider-link").hidden = !customer;
+    setRiderLinks(null);
+    if (customer) stopRider = store.onRiderStatus(u.uid, setRiderLinks);
     updateCartBar();
     if (openId) renderSheet();
   });

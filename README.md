@@ -40,6 +40,7 @@ Goal: delivery orders reach students through riders, given out fairly (owner fee
 
 | Card | Change | Where |
 |---|---|---|
+| Rider page button | (team testing, 22 Dec: "To access the rider page is quite confusing") Logged-in students get a header button: "Become a rider", "Rider request" or "Rider page" for approved riders; My account has the same button; the footer link says "Open the rider page" for riders | `index.html`, `js/student.js`, `account.html`, `js/account.js` |
 | Rider history | (asked by Naif, 22 Dec) The rider page lists every delivered order, newest first, with date and time, address, student, food and total | `js/riders.js` |
 | S3-04 | Fair automatic assignment: when staff accept a delivery, the app gives it to an Available rider with the fewest trips today (if equal, the one who waited longest since their last trip). Unavailable riders never get one. If nobody is available, the order waits and staff tap "Find rider" later. Done inside one transaction, so two staff accepting at once can't break the count | `js/store.js` (`pickRider`), `js/staff.js` |
 | S3-03 (US11) | The rider sees their deliveries (student, phone, address, food, amount to collect) and taps "I picked it up" then "Delivered" (delivered also marks it collected). The student sees where the order is and the rider's name and phone; staff see which rider has it. Rules: only the assigned rider can move it, one step at a time, and can't change anything else | `riders.html`, `js/riders.js`, `js/account.js`, `firestore.rules` (`reservations`) |
