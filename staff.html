@@ -26,9 +26,20 @@
     </div>
   </header>
 
+  <!-- S4-06 (Sprint 3 retro): menu bar to jump between the parts of the staff page -->
+  <nav class="staff-nav" id="staff-nav" aria-label="Parts of the staff page">
+    <div class="staff-nav-inner">
+      <a href="#sec-status" data-sec="sec-status">Status</a>
+      <a href="#sec-orders" data-sec="sec-orders">Orders <span class="nav-badge" id="nav-orders" hidden></span></a>
+      <a href="#sec-food" data-sec="sec-food">Food</a>
+      <a href="#sec-riders" data-sec="sec-riders">Riders <span class="nav-badge" id="nav-riders" hidden></span></a>
+      <a href="#sec-fb" data-sec="sec-fb">Suggestions</a>
+    </div>
+  </nav>
+
   <main class="container">
     <!-- US03: cafe status -->
-    <section class="card">
+    <section class="card" id="sec-status">
       <div class="section-head"><h2>Cafe status</h2><span class="updated" id="status-updated"></span></div>
       <div class="segmented" role="radiogroup" aria-label="Cafe status">
         <button type="button" role="radio" data-state="open" class="seg seg-open">Open</button>
@@ -43,13 +54,13 @@
     </section>
 
     <!-- Reservations from customers -->
-    <section class="card">
+    <section class="card" id="sec-orders">
       <div class="section-head"><h2>Reservations today</h2><span class="updated" id="res-count"></span></div>
       <div id="res-list" class="staff-list"></div>
     </section>
 
     <!-- US01: today's food and stock -->
-    <section class="card">
+    <section class="card" id="sec-food">
       <div class="section-head"><h2>Today's food</h2><span class="updated" id="count"></span></div>
       <div id="staff-list" class="staff-list"></div>
     </section>
@@ -77,10 +88,10 @@
       </div>
     </section>
 
-    <!-- Owner feedback 8 Dec: suggestions from students -->
-    <section class="card">
-      <div class="section-head"><h2>Suggestions from students</h2><span class="updated" id="fb-count"></span></div>
-      <div id="fb-list" class="staff-list"></div>
+    <!-- US10: rider verification (S4-06: first under "Riders", so waiting requests are not missed) -->
+    <section class="card" id="sec-riders">
+      <div class="section-head"><h2>Rider requests</h2><span class="updated" id="rider-count"></span></div>
+      <div id="rider-list" class="staff-list"></div>
     </section>
 
     <!-- S3-01 (owner 8 Dec): approved riders and whether they are available now -->
@@ -88,12 +99,12 @@
       <div class="section-head"><h2>Riders</h2><span class="updated" id="duty-count"></span></div>
       <div id="duty-list" class="staff-list"></div>
     </section>
-
-    <!-- US10: rider verification -->
-    <section class="card">
-      <div class="section-head"><h2>Rider requests</h2><span class="updated" id="rider-count"></span></div>
-      <div id="rider-list" class="staff-list"></div>
+    <!-- Owner feedback 8 Dec: suggestions from students -->
+    <section class="card" id="sec-fb">
+      <div class="section-head"><h2>Suggestions from students</h2><span class="updated" id="fb-count"></span></div>
+      <div id="fb-list" class="staff-list"></div>
     </section>
+
   </main>
 
   <!-- Food photo and description editor -->

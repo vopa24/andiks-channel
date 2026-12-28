@@ -35,23 +35,43 @@ function resLabel(r) {
   }
   return RES_LABEL[r.status] || RES_LABEL.pending;
 }
-function renderMyRes(list) {
-  const box = $("#my-res");
-  if (!list.length) { box.innerHTML = `<p class="sub">No reservations yet. Add food to your cart from the menu.</p>`; return; }
-  list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  box.innerHTML = list.slice(0, 10).map((r) => {
-    const [label, cls] = resLabel(r);
-    const showRider = r.type === "delivery" && r.riderName && r.status === "accepted";
-    return `
+// S4-07 (Sprint 3 retro): current orders apart from old ones
+const NOW = (r) => r.status === "pending" || (r.status === "accepted" && r.delivery !== "delivered");
+const PAST_STEP = 5;
+let myRes = [], pastShown = PAST_STEP;
+function resCard(r) {
+  const [label, cls] = resLabel(r);
+  const showRider = r.type === "delivery" && r.riderName && r.status === "accepted";
+  return `
     <div class="res-card" data-id="${esc(r.id)}">
-      <div class="res-top"><span class="pill ${cls}">${label}</span><span class="res-time">${esc(timeLabel(r.createdAt))}</span></div>
+      <div class="res-top"><span class="pill ${cls}">${label}</span><span class="res-time">${esc(dayTime(r.createdAt))}</span></div>
       <span class="order-type ${r.type === "delivery" ? "is-delivery" : ""}">${r.type === "delivery" ? `Delivery to ${esc(r.address || "")}` : "Pick up at the cafe"}</span>
       <ul class="res-items">${r.items.map((i) => `<li>${i.qty} × ${esc(i.name)}</li>`).join("")}</ul>
       ${typeof r.total === "number" ? `<span class="res-total">Total ${rm(r.total)}${r.fee ? ` (incl. ${rm(r.fee)} delivery)` : ""}</span>` : ""}
       ${showRider ? `<span class="rider-line">Your rider: ${esc(r.riderName)} · <a href="tel:${esc(r.riderPhone || "")}">${esc(r.riderPhone || "")}</a></span>` : ""}
       ${r.status === "pending" ? `<button class="mini-btn mini-no" data-act="cancel">Cancel reservation</button>` : ""}
     </div>`;
-  }).join("");
+}
+// Past orders can be from other days, so show the day too
+function dayTime(ms) {
+  if (!ms) return "";
+  const d = new Date(ms), now = new Date();
+  const same = d.toDateString() === now.toDateString();
+  return same ? timeLabel(ms) : `${new Intl.DateTimeFormat("en-MY", { day: "numeric", month: "short" }).format(d)}, ${timeLabel(ms)}`;
+}
+function renderMyRes(list) {
+  if (list) myRes = list;
+  const box = $("#my-res");
+  if (!myRes.length) { box.innerHTML = `<p class="sub">No reservations yet. Add food to your cart from the menu.</p>`; return; }
+  const sorted = [...myRes].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const now = sorted.filter(NOW), past = sorted.filter((r) => !NOW(r));
+  const more = past.length - pastShown;
+  box.innerHTML = `
+    <h3 class="res-group">Now <span class="res-group-n">${now.length}</span></h3>
+    ${now.length ? now.map(resCard).join("") : `<p class="sub">Nothing right now.</p>`}
+    ${past.length ? `<h3 class="res-group">Past <span class="res-group-n">${past.length}</span></h3>
+    ${past.slice(0, pastShown).map(resCard).join("")}
+    ${more > 0 ? `<button class="btn btn-light" data-act="more" type="button">Show more (${more})</button>` : ""}` : ""}`;
 }
 
 function authMessage(ex, fallback) {
@@ -76,7 +96,7 @@ getStore().then((store) => {
     if (stopProfile) { stopProfile(); stopProfile = null; }
     if (stopRes) { stopRes(); stopRes = null; }
     if (stopRider) { stopRider(); stopRider = null; }
-    if (!user) { $("#profile-box").hidden = true; $("#auth-box").hidden = false; return; }
+    if (!user) { $("#profile-box").hidden = true; $("#auth-box").hidden = false; myRes = []; pastShown = PAST_STEP; return; }
     if (user.isStaff) { location.replace("staff.html"); return; }
     if (next && !busy) { location.replace(next); return; }
     $("#auth-box").hidden = true; $("#profile-box").hidden = false;
@@ -127,6 +147,7 @@ getStore().then((store) => {
   $("#c-logout").addEventListener("click", async () => { setCart({}); await store.logout(); showTab("login"); });
 
   $("#my-res").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-act=more]")) { pastShown += PAST_STEP; renderMyRes(); return; }
     const btn = e.target.closest("[data-act=cancel]"); if (!btn) return;
     if (btn.dataset.sure !== "1") { btn.dataset.sure = "1"; btn.textContent = "Tap again to cancel"; return; }
     try { await store.cancelReservation(btn.closest(".res-card").dataset.id); toast("Reservation cancelled"); }

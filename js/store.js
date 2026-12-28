@@ -315,6 +315,12 @@ function demoStore() {
       r.delivery = DELIVERY_NEXT[r.delivery]; if (r.delivery === "delivered") r.status = "collected";
       r.updatedAt = Date.now(); save(d);
     },
+    // S4-01 (owner 23 Dec): staff confirm the rider picked up the order
+    async staffPickedUp(id) {
+      const d = load(); const r = (d.reservations || {})[id];
+      if (!r || r.status !== "accepted" || r.type !== "delivery" || r.delivery !== "assigned") throw resError("This order is not waiting for the rider now.");
+      r.delivery = "pickedup"; r.updatedAt = Date.now(); save(d);
+    },
     async cancelReservation(id) {
       const d = load(); const r = (d.reservations || {})[id];
       if (!r || r.status !== "pending") throw resError("This reservation can't be cancelled now.");
@@ -462,6 +468,16 @@ async function firebaseStore() {
       const data = { delivery: next, updatedAt: F.serverTimestamp() };
       if (next === "delivered") data.status = "collected";
       await F.updateDoc(F.doc(db, "reservations", id), data);
+    },
+    // S4-01 (owner 23 Dec): staff confirm the rider picked up the order (only if it is still waiting for pickup)
+    async staffPickedUp(id) {
+      const rRef = F.doc(db, "reservations", id);
+      return F.runTransaction(db, async (tx) => {
+        const rs = await tx.get(rRef); if (!rs.exists()) throw resError("This reservation no longer exists.");
+        const r = rs.data();
+        if (r.status !== "accepted" || r.type !== "delivery" || r.delivery !== "assigned") throw resError("This order is not waiting for the rider now.");
+        tx.update(rRef, { delivery: "pickedup", updatedAt: F.serverTimestamp() });
+      });
     },
     async cancelReservation(id) {
       await F.updateDoc(F.doc(db, "reservations", id), { status: "cancelled", updatedAt: F.serverTimestamp() });

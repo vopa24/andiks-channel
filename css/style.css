@@ -489,3 +489,18 @@ label, .mini-label { font-size: .76rem; color: var(--muted); font-weight: 700; }
 .res-row .rider-actions { grid-area: auto; flex-wrap: wrap; }
 .job-done { opacity: .92; }
 .job-done .job-to { font-size: .95rem; }
+
+/* Sprint 4 */
+/* S4-06 (Sprint 3 retro): staff menu bar, stays at the top while scrolling */
+.staff-nav { position: sticky; top: 0; z-index: 30; background: rgba(255, 252, 239, .96); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+.staff-nav-inner { max-width: 640px; margin: 0 auto; padding: 8px 20px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.staff-nav-inner::-webkit-scrollbar { display: none; }
+.staff-nav a { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: .82rem; font-weight: 800; color: var(--navy); background: var(--white); border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; min-height: 36px; }
+.staff-nav a.active { background: var(--navy); color: var(--white); border-color: var(--navy); }
+.nav-badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--butter); color: var(--rust-dark); font-size: .72rem; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; }
+.staff [id^="sec-"] { scroll-margin-top: 64px; }
+@media (max-width: 360px) { .staff-nav-inner { padding: 8px 12px; gap: 5px; } .staff-nav a { padding: 7px 10px; font-size: .78rem; } }
+/* S4-07 (Sprint 3 retro): Now and Past in My account */
+.res-group { display: flex; align-items: center; gap: 8px; font-size: .95rem; font-weight: 800; color: var(--navy-dark); margin-top: 4px; }
+.res-group-n { font-size: .72rem; font-weight: 800; color: var(--muted); background: var(--cream); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+#my-res { display: grid; gap: 10px; }

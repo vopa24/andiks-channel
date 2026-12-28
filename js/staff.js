@@ -109,6 +109,7 @@ function renderRiders(list) {
   list.sort((a, b) => (order[a.status] - order[b.status]) || (b.createdAt - a.createdAt));
   const waiting = list.filter((r) => r.status === "pending").length;
   $("#rider-count").textContent = waiting ? `${waiting} waiting` : "";
+  navBadge("#nav-riders", waiting);
   const box = $("#rider-list");
   if (!list.length) { box.innerHTML = `<p class="muted">No rider requests yet.</p>`; return; }
   box.innerHTML = list.map((r) => {
@@ -161,6 +162,28 @@ function showEditPic(name) {
 }
 function closeEditor() { editId = null; $("#edit-sheet").hidden = true; document.body.classList.remove("no-scroll"); $("#edit-form").reset(); }
 
+// S4-06: number on the menu bar when something is waiting
+function navBadge(sel, n) { const b = $(sel); if (!b) return; b.textContent = n; b.hidden = !n; b.setAttribute("aria-label", `${n} waiting`); }
+// S4-06: highlight the part of the page you are looking at
+function watchSections() {
+  const links = [...document.querySelectorAll("#staff-nav a[data-sec]")];
+  const mark = (id) => links.forEach((a) => { const on = a.dataset.sec === id; a.classList.toggle("active", on); if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
+  const secs = links.map((a) => document.getElementById(a.dataset.sec)).filter(Boolean);
+  const pick = () => {
+    // At the very bottom the last parts can't reach the top, so the last part counts as current
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) { mark(secs[secs.length - 1].id); return; }
+    const barH = $("#staff-nav").getBoundingClientRect().height;
+    let cur = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top - barH <= 80) cur = s;
+    mark(cur.id);
+  };
+  let t = 0, hold = 0;
+  addEventListener("scroll", () => { if (Date.now() < hold) return; cancelAnimationFrame(t); t = requestAnimationFrame(pick); }, { passive: true });
+  // The part you tapped stays marked, even when it is near the end and can't reach the top
+  links.forEach((a) => a.addEventListener("click", () => { hold = Date.now() + 1200; mark(a.dataset.sec); }));
+  pick();
+}
+
 // Reservations: accept (stock goes down), reject, then collected or not collected (stock comes back)
 const RES_PILL = {
   pending: ["New", "pill-wait"], accepted: ["Accepted", "pill-ok"], rejected: ["Rejected", "pill-out"],
@@ -171,6 +194,7 @@ function renderReservations(list) {
   list.sort((a, b) => ((order[a.status] ?? 2) - (order[b.status] ?? 2)) || ((a.createdAt || 0) - (b.createdAt || 0)));
   const waiting = list.filter((r) => r.status === "pending").length;
   $("#res-count").textContent = waiting ? `${waiting} new` : "";
+  navBadge("#nav-orders", waiting);
   const box = $("#res-list");
   if (!list.length) { box.innerHTML = `<p class="muted">No reservations today yet.</p>`; return; }
   box.innerHTML = list.map((r) => {
@@ -180,6 +204,7 @@ function renderReservations(list) {
       ? `<button class="mini-btn mini-ok" data-act="accepted">Accept</button><button class="mini-btn mini-no" data-act="rejected">Reject</button>`
       : r.status === "accepted"
         ? (r.delivery === "waiting" ? `<button class="mini-btn mini-ok" data-act="find">Find rider</button>` : "")
+          + (r.type === "delivery" && r.delivery === "assigned" ? `<button class="mini-btn mini-ok" data-act="pickedup">Rider picked it up</button>` : "")
           + (withRider ? "" : `<button class="mini-btn mini-ok" data-act="collected">Collected</button>`)
           + `<button class="mini-btn" data-act="notcollected">Not collected</button>`
         : "";
@@ -226,7 +251,7 @@ getStore().then((s) => {
     // US05 AC4: staff page without login goes to the login page
     if (!user) { location.replace("login.html"); return; }
     if (!user.isStaff) { location.replace("account.html"); return; } // customers cannot open the staff page
-    if (document.body.hidden) { document.body.hidden = false; demoBanner(); }
+    if (document.body.hidden) { document.body.hidden = false; demoBanner(); watchSections(); }
     $("#who").textContent = `Logged in as ${user.email}`;
   });
 
@@ -240,6 +265,11 @@ getStore().then((s) => {
     const id = btn.closest(".res-row").dataset.id; const status = btn.dataset.act;
     btn.disabled = true;
     try {
+      if (status === "pickedup") { // S4-01 (owner 23 Dec): staff confirm the rider has the food
+        await store.staffPickedUp(id);
+        toast("Picked up. The student now sees \"On the way to you\".");
+        return;
+      }
       if (status === "find") { // S3-04: try again for a waiting delivery
         const res = await store.findRider(id);
         toast(res && res.riderName ? `Rider ${res.riderName} will deliver it` : "Still no rider available. Try again soon.", res && res.riderName ? "ok" : "err");
